@@ -1,0 +1,16 @@
+// Where Bol keeps its things on Windows. The Mac app's equivalents live in src/swift/core/config.swift;
+// everything under ~/.bol is shared with the brain (src/typescript/constants.ts).
+
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+export const BOL_DIR = join(homedir(), '.bol')
+export const LOG_FILE = join(BOL_DIR, 'bol-windows.log')
+/** The host's own settings. The brain's state (threads, memory, tasks) sits next to it, written by the brain. */
+export const CONFIG_FILE = join(BOL_DIR, 'windows.json')
+export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
+/**
+ * Claude Code's subscription login. On Windows it is a plain JSON file with the same `claudeAiOauth`
+ * object the Mac app reads out of the login keychain (see src/swift/core/claude-auth.swift).
+ */
+export const CLAUDE_CREDENTIALS_FILE = join(homedir(), '.claude', '.credentials.json')

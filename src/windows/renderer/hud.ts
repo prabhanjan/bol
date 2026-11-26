@@ -1,0 +1,200 @@
+/// <reference lib="dom" />
+// The bar: the microphone, the words on screen, and the voice that reads the answer back.
+//
+// It lives in the window because that is where Chromium puts getUserMedia and the system (SAPI) voices.
+// Captured audio goes to the host as 16 kHz mono signed 16-bit PCM, which is what the recognizer wants.
+
+import type { HostEvent, WindowEvent } from '../main/ipc'
+
+declare global {
+	interface Window {
+		bol: { onEvent: (handler: (event: HostEvent) => void) => void; send: (event: WindowEvent) => void }
+	}
+}
+
+const STATUS: Record<string, string> = {
+	idle: 'Done',
+	listening: 'Listening',
+	thinking: 'Working',
+	speaking: 'Speaking',
+}
+
+const body = document.body
+const bar = document.querySelector<HTMLElement>('#bar')!
+const statusLabel = document.querySelector<HTMLElement>('#status')!
+const hint = document.querySelector<HTMLElement>('#hint')!
+const heard = document.querySelector<HTMLElement>('#heard')!
+const reply = document.querySelector<HTMLElement>('#reply')!
+const activity = document.querySelector<HTMLElement>('#activity')!
+const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
+
+let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
+let capture: { context: AudioContext; stream: MediaStream } | null = null
+
+function send({ event }: { event: WindowEvent }) {
+	window.bol.send(event)
+}
+
+// Capture ─────────────────────────────────────────────────────────────────────
+
+async function startCapture() {
+	if (capture != null) return
+	try {
+		const stream = await navigator.mediaDevices.getUserMedia({
+			audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+		})
+		// Chromium resamples to the context's rate, which is the rate the recognizer is told to expect.
+		const context = new AudioContext({ sampleRate: 16_000 })
+		await context.audioWorklet.addModule('pcm-worklet.js')
+		const node = new AudioWorkletNode(context, 'bol-pcm')
+		node.port.onmessage = ({ data }: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
+			send({ event: { type: 'pcm', pcm: data.pcm } })
+			drawLevel({ level: data.level })
+		}
+		context.createMediaStreamSource(stream).connect(node)
+		// A worklet only runs when it is connected to something; a silent gain keeps it from being heard.
+		const silence = context.createGain()
+		silence.gain.value = 0
+		node.connect(silence).connect(context.destination)
+		capture = { context, stream }
+	} catch (e) {
+		send({ event: { type: 'micError', message: `Bol could not use the microphone (${(e as Error).message}).` } })
+	}
+}
+
+function stopCapture() {
+	const started = capture
+	capture = null
+	started?.stream.getTracks().forEach((track) => track.stop())
+	void started?.context.close()
+	drawLevel({ level: 0 })
+}
+
+function drawLevel({ level }: { level: number }) {
+	const scaled = Math.min(1, level * 4)
+	for (const [index, element] of meterBars.entries()) {
+		const weight = 1 - Math.abs(index - (meterBars.length - 1) / 2) / meterBars.length
+		element.style.height = `${Math.round(5 + scaled * 16 * weight * 1.6)}px`
+	}
+}
+
+// Speaking ────────────────────────────────────────────────────────────────────
+
+/** Markdown the model slipped in anyway, taken back out before the voice reads it. */
+function speakable({ text }: { text: string }): string {
+	return text
+		.replace(/```[\s\S]*?```/g, ' ')
+		.replace(/`([^`]*)`/g, '$1')
+		.replace(/\*\*([^*]*)\*\*/g, '$1')
+		.replace(/\*([^*]*)\*/g, '$1')
+		.replace(/^#{1,6}\s*/gm, '')
+		.replace(/^[-*]\s+/gm, '')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.trim()
+}
+
+function pickVoice(): SpeechSynthesisVoice | null {
+	const voices = speechSynthesis.getVoices()
+	if (voices.length === 0) return null
+	if (settings.voice != null) {
+		const chosen = voices.find((voice) => voice.name === settings.voice)
+		if (chosen != null) return chosen
+	}
+	return voices.find((voice) => voice.lang.startsWith('en') && voice.localService) ?? voices[0] ?? null
+}
+
+function speak({ text }: { text: string }) {
+	speechSynthesis.cancel()
+	const spoken = speakable({ text })
+	if (spoken === '') return send({ event: { type: 'speechDone' } })
+	const utterance = new SpeechSynthesisUtterance(spoken)
+	const voice = pickVoice()
+	if (voice != null) utterance.voice = voice
+	utterance.rate = settings.speechRate
+	utterance.onend = () => send({ event: { type: 'speechDone' } })
+	utterance.onerror = () => send({ event: { type: 'speechDone' } })
+	speechSynthesis.speak(utterance)
+}
+
+// The bar ─────────────────────────────────────────────────────────────────────
+
+function setState({ state }: { state: string }) {
+	body.className = `is-open state-${state}`
+	statusLabel.textContent = STATUS[state] ?? ''
+	hint.textContent = state === 'listening' ? 'Enter to send · Esc to stop' : 'Esc to stop'
+}
+
+function reset() {
+	heard.textContent = ''
+	heard.classList.remove('is-interim')
+	reply.textContent = ''
+	reply.classList.remove('is-error')
+	activity.textContent = ''
+}
+
+window.bol.onEvent((event) => {
+	switch (event.type) {
+		case 'config':
+			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
+			break
+		case 'listen':
+			reset()
+			setState({ state: 'listening' })
+			void startCapture()
+			break
+		case 'transcript':
+			heard.textContent = event.text
+			heard.classList.toggle('is-interim', !event.isFinal)
+			break
+		case 'stopCapture':
+			stopCapture()
+			break
+		case 'state':
+			setState({ state: event.state })
+			break
+		case 'activity':
+			activity.textContent = event.text
+			break
+		case 'reply':
+			reply.textContent = [reply.textContent, event.text].filter((part) => part !== '').join('\n')
+			reply.scrollTop = reply.scrollHeight
+			break
+		case 'result':
+			activity.textContent = ''
+			reply.textContent = event.text
+			reply.classList.toggle('is-error', event.isError)
+			if (settings.isSpeechEnabled) speak({ text: event.text })
+			break
+		case 'error':
+			activity.textContent = ''
+			reply.textContent = event.message
+			reply.classList.add('is-error')
+			break
+		case 'hide':
+			stopCapture()
+			speechSynthesis.cancel()
+			body.classList.remove('is-open')
+			reset()
+			break
+		default:
+			break
+	}
+})
+
+window.addEventListener('keydown', (keyEvent) => {
+	if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
+		keyEvent.preventDefault()
+		send({ event: { type: 'submit' } })
+	} else if (keyEvent.key === 'Escape') {
+		keyEvent.preventDefault()
+		send({ event: { type: 'cancel' } })
+	}
+})
+
+// Dragging the bar moves the window; clicking it does not take focus from anything else.
+bar.addEventListener('mousedown', (mouseEvent) => {
+	if (mouseEvent.target === bar) bar.style.setProperty('-webkit-app-region', 'drag')
+})
+
+speechSynthesis.addEventListener('voiceschanged', () => void pickVoice())
+send({ event: { type: 'ready' } })

@@ -1,0 +1,411 @@
+// Bol for Windows: the host around the brain. A tray icon, one global hotkey, and a bar that listens,
+// shows what Claude is doing and reads the answer out loud.
+//
+// The Mac app (src/swift/) is the reference: the same contract, with Windows parts underneath. Audio in
+// and speech out happen in the window, which has the microphone and the system voices; the network, the
+// brain and the hotkey live here.
+
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { Brain, type BrainEvent } from './brain-bridge'
+import { HERE, ROOT } from './here'
+import { accessToken, account, claudeExecutable, forgetCachedLogin } from './claude-auth'
+import { readConfig, writeConfig, type Config } from './config'
+import { Control, type ControlAction } from './control'
+import { HOST_CHANNEL, WINDOW_CHANNEL, type HostEvent, type WindowEvent } from './ipc'
+import { log } from './log'
+import { BOL_DIR, LOG_FILE, WORKSPACE_DIR } from './paths'
+import { ClaudeSpeechToTextSession } from './stt-claude'
+
+/** How long the bar stays up after Bol has finished answering. */
+const HIDE_DELAY_MS = 2_500
+/** After the brain dies, how long before starting it again. */
+const RESTART_DELAY_MS = 2_000
+/** If the recognizer never sends its last words, go with what we already heard. */
+const FLUSH_GIVE_UP_MS = 3_000
+
+type State = 'idle' | 'listening' | 'thinking' | 'speaking'
+
+let config: Config = readConfig()
+let window: BrowserWindow | null = null
+let tray: Tray | null = null
+let brain: Brain | null = null
+const control = new Control()
+let listening: ClaudeSpeechToTextSession | null = null
+let state: State = 'idle'
+let hideTimer: NodeJS.Timeout | null = null
+/** The confirmed text of this utterance, and the interim text trailing it. */
+let heard = { final: '', interim: '' }
+/** Rises with every request, so the brain can tell which one an answer belongs to. */
+let seq = 0
+/** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
+let generation = 0
+
+function send({ event }: { event: HostEvent }) {
+	window?.webContents.send(HOST_CHANNEL, event)
+}
+
+function setState({ next }: { next: State }) {
+	state = next
+	send({ event: { type: 'state', state: next } })
+}
+
+function cancelHide() {
+	if (hideTimer != null) clearTimeout(hideTimer)
+	hideTimer = null
+}
+
+function hideBar() {
+	cancelHide()
+	generation++
+	send({ event: { type: 'hide' } })
+	window?.hide()
+	setState({ next: 'idle' })
+}
+
+function hideBarSoon() {
+	cancelHide()
+	hideTimer = setTimeout(hideBar, HIDE_DELAY_MS)
+}
+
+// The bar ─────────────────────────────────────────────────────────────────────
+
+function createWindow() {
+	const bar = new BrowserWindow({
+		width: 760,
+		height: 300,
+		show: false,
+		frame: false,
+		transparent: true,
+		resizable: false,
+		skipTaskbar: true,
+		alwaysOnTop: true,
+		hasShadow: false,
+		fullscreenable: false,
+		webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: false },
+	})
+	bar.setAlwaysOnTop(true, 'screen-saver')
+	bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+	void bar.loadFile(join(HERE, 'hud.html'))
+	bar.on('closed', () => {
+		window = null
+	})
+	// A link in a reply opens in the real browser, never inside the bar.
+	bar.webContents.setWindowOpenHandler(({ url }) => {
+		if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+		return { action: 'deny' }
+	})
+	window = bar
+}
+
+function placeWindow() {
+	if (window == null) return
+	const work = screen.getPrimaryDisplay().workArea
+	const [width = 760, height = 300] = window.getSize()
+	window.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 40))
+}
+
+// Listening ───────────────────────────────────────────────────────────────────
+
+function spokenText(): string {
+	return [heard.final, heard.interim]
+		.filter((part) => part !== '')
+		.join(' ')
+		.trim()
+}
+
+async function openBar() {
+	cancelHide()
+	if (window == null) createWindow()
+	if (state !== 'idle') {
+		// Already up: pressing again means "that is all I wanted to say".
+		if (state === 'listening') submit()
+		return
+	}
+	placeWindow()
+	window?.show()
+	window?.focus()
+	if (claudeExecutable == null) {
+		send({ event: { type: 'error', message: 'Claude Code is not installed, or not on your PATH.' } })
+		hideBarSoon()
+		return
+	}
+	heard = { final: '', interim: '' }
+	const opened = ++generation
+	log({ msg: 'bar: listening' })
+	setState({ next: 'listening' })
+	send({ event: { type: 'listen' } })
+
+	const token = await accessToken({ isUserAction: true })
+	if (opened !== generation) return // the bar was closed while the token was being fetched
+	if (token == null) {
+		send({ event: { type: 'error', message: 'Sign in to Claude Code first: run claude in a terminal.' } })
+		setState({ next: 'idle' })
+		hideBarSoon()
+		return
+	}
+	const session = new ClaudeSpeechToTextSession({
+		onTranscript: ({ text, isFinal }) => {
+			if (isFinal) {
+				heard.final = [heard.final, text].filter((part) => part !== '').join(' ')
+				heard.interim = ''
+			} else {
+				heard.interim = text
+			}
+			send({ event: { type: 'transcript', text: spokenText(), isFinal } })
+		},
+		onError: ({ message, isUnauthorized }) => {
+			log({ msg: `stt: ${message}` })
+			if (isUnauthorized) forgetCachedLogin()
+			send({ event: { type: 'error', message } })
+		},
+		onFinished: () => {
+			if (state === 'thinking') finishListening()
+		},
+	})
+	listening = session
+	session.start({ token })
+}
+
+/** Enter: stop capturing, let the recognizer flush, then send what it heard. */
+function submit() {
+	if (state !== 'listening') return
+	send({ event: { type: 'stopCapture' } })
+	setState({ next: 'thinking' })
+	if (listening == null) return finishListening()
+	listening.flush()
+	setTimeout(() => {
+		if (state === 'thinking' && listening != null) finishListening()
+	}, FLUSH_GIVE_UP_MS)
+}
+
+function finishListening() {
+	const text = spokenText()
+	listening?.cancel()
+	listening = null
+	if (text === '') {
+		send({ event: { type: 'error', message: 'I did not catch that.' } })
+		setState({ next: 'idle' })
+		hideBarSoon()
+		return
+	}
+	heard = { final: '', interim: '' }
+	log({ msg: `heard: ${text}` })
+	send({ event: { type: 'transcript', text, isFinal: true } })
+	brain?.send({ command: { type: 'say', text, seq: ++seq } })
+}
+
+/** Escape: stop whatever is happening and put the bar away. */
+function cancel() {
+	send({ event: { type: 'stopCapture' } })
+	listening?.cancel()
+	listening = null
+	if (state === 'thinking' || state === 'speaking') brain?.send({ command: { type: 'interrupt' } })
+	hideBar()
+}
+
+// The brain ───────────────────────────────────────────────────────────────────
+
+function toolSummary({ event }: { event: BrainEvent }): string {
+	const name = typeof event['name'] === 'string' ? event['name'] : 'Working'
+	const summary = typeof event['summary'] === 'string' ? event['summary'] : ''
+	return summary === '' ? name : `${name} · ${summary}`
+}
+
+function handleBrainEvent({ event }: { event: BrainEvent }) {
+	switch (event.type) {
+		case 'ready':
+			log({ msg: 'brain: ready' })
+			break
+		case 'tool':
+			send({ event: { type: 'activity', text: toolSummary({ event }) } })
+			break
+		case 'text':
+			if (typeof event['text'] === 'string') send({ event: { type: 'reply', text: event['text'] } })
+			break
+		case 'result': {
+			const text = typeof event['text'] === 'string' ? event['text'] : ''
+			if (text === '') break
+			log({ msg: `replied: ${text.replace(/\s+/g, ' ')}` })
+			setState({ next: config.isSpeechEnabled ? 'speaking' : 'idle' })
+			send({ event: { type: 'result', text, isError: event['isError'] === true } })
+			if (!config.isSpeechEnabled) hideBarSoon()
+			break
+		}
+		case 'idle':
+			if (state === 'thinking') {
+				setState({ next: 'idle' })
+				hideBarSoon()
+			}
+			break
+		case 'screen':
+			send({ event: { type: 'activity', text: 'Looking at your screen' } })
+			break
+		case 'control': {
+			const id = String(event['id'])
+			const action = event['action'] as ControlAction
+			void control.run({ action }).then((result) => {
+				brain?.send({ command: { type: 'controlResult', id, ...result } })
+			})
+			break
+		}
+		default:
+			break // log, mcpStatus, skills, task… nothing the bar shows yet
+	}
+}
+
+function startBrain() {
+	brain = new Brain({
+		root: ROOT,
+		claudeExecutable,
+		config,
+		onEvent: (event) => handleBrainEvent({ event }),
+		onDown: ({ message }) => {
+			send({ event: { type: 'error', message } })
+			setTimeout(() => brain?.restart(), RESTART_DELAY_MS)
+		},
+	})
+	brain.start()
+}
+
+// Tray and hotkey ─────────────────────────────────────────────────────────────
+
+function registerHotkey(): boolean {
+	globalShortcut.unregisterAll()
+	const isRegistered = globalShortcut.register(config.hotkey, () => void openBar())
+	log({ msg: isRegistered ? `hotkey: ${config.hotkey}` : `hotkey: ${config.hotkey} is taken by another app` })
+	return isRegistered
+}
+
+function sendConfig() {
+	send({
+		event: {
+			type: 'config',
+			hotkey: config.hotkey,
+			isSpeechEnabled: config.isSpeechEnabled,
+			voice: config.voice,
+			speechRate: config.speechRate,
+		},
+	})
+}
+
+async function refreshTrayMenu() {
+	const signedIn = await account()
+	tray?.setContextMenu(
+		Menu.buildFromTemplate([
+			{ label: `Talk to Bol (${config.hotkey})`, click: () => void openBar() },
+			{ type: 'separator' },
+			{ label: signedIn?.plan ?? 'Not signed in to Claude Code', enabled: false },
+			{
+				label: 'Read replies out loud',
+				type: 'checkbox',
+				checked: config.isSpeechEnabled,
+				click: (item) => {
+					config = { ...config, isSpeechEnabled: item.checked }
+					writeConfig({ config })
+					sendConfig()
+				},
+			},
+			{ type: 'separator' },
+			{ label: 'New conversation', click: () => brain?.send({ command: { type: 'reset' } }) },
+			{ label: 'Restart the brain', click: () => brain?.restart() },
+			{ label: 'Open the Bol folder', click: () => void shell.openPath(BOL_DIR) },
+			{ label: 'Open the log', click: () => void shell.openPath(LOG_FILE) },
+			{ type: 'separator' },
+			{ label: 'Quit Bol', click: () => app.quit() },
+		]),
+	)
+}
+
+function buildTray() {
+	const icon = nativeImage.createFromPath(join(ROOT, 'assets', 'windows', 'tray.png'))
+	tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
+	tray.setToolTip('Bol')
+	void refreshTrayMenu()
+	tray.on('click', () => void openBar())
+}
+
+// Wiring ──────────────────────────────────────────────────────────────────────
+
+ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
+	switch (message.type) {
+		case 'ready':
+			sendConfig()
+			break
+		case 'pcm':
+			listening?.send({ pcm: Buffer.from(message.pcm) })
+			break
+		case 'level':
+			break // the bar draws its own meter; the host does not need it yet
+		case 'submit':
+			submit()
+			break
+		case 'cancel':
+			cancel()
+			break
+		case 'micError':
+			log({ msg: `bar: ${message.message}` })
+			send({ event: { type: 'error', message: message.message } })
+			setState({ next: 'idle' })
+			hideBarSoon()
+			break
+		case 'speechDone':
+			if (state === 'speaking') {
+				setState({ next: 'idle' })
+				hideBarSoon()
+			}
+			break
+		default:
+			break
+	}
+})
+
+/** Puts a request to Bol as if it had been spoken. `--say` uses this, and so will dictation later. */
+function ask({ text }: { text: string }) {
+	cancelHide()
+	if (window == null) createWindow()
+	placeWindow()
+	window?.show()
+	listening?.cancel()
+	listening = null
+	heard = { final: '', interim: '' }
+	generation++
+	setState({ next: 'thinking' })
+	send({ event: { type: 'transcript', text, isFinal: true } })
+	log({ msg: `asked: ${text}` })
+	brain?.send({ command: { type: 'say', text, seq: ++seq } })
+}
+
+/**
+ * A second copy of Bol does not start another app: it hands its arguments to the one already running.
+ * That is how `--talk` (open the bar), `--say "…"` (ask without the microphone) and `--quit` work.
+ */
+function handleArguments({ argv }: { argv: string[] }) {
+	if (argv.includes('--quit')) return app.quit()
+	// Chromium reshuffles the command line, putting its own switches among ours, so the text travels
+	// inside the switch rather than after it.
+	const said = argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
+	if (said != null && said !== '') return ask({ text: said })
+	void openBar()
+}
+
+if (!app.requestSingleInstanceLock()) {
+	app.quit()
+} else {
+	app.on('second-instance', (_event, argv) => handleArguments({ argv }))
+	void app.whenReady().then(() => {
+		mkdirSync(WORKSPACE_DIR, { recursive: true })
+		log({ msg: `bol for windows starting (claude: ${claudeExecutable ?? 'not found'})` })
+		createWindow()
+		buildTray()
+		startBrain()
+		registerHotkey()
+	})
+	app.on('window-all-closed', () => {}) // the tray keeps Bol alive
+	app.on('will-quit', () => {
+		globalShortcut.unregisterAll()
+		brain?.stop()
+		control.stop()
+	})
+}

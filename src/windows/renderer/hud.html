@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+		/>
+		<title>Bol</title>
+		<style>
+			:root {
+				--surface: rgba(22, 22, 26, 0.94);
+				--border: rgba(255, 255, 255, 0.1);
+				--text: rgba(255, 255, 255, 0.96);
+				--muted: rgba(255, 255, 255, 0.52);
+				--accent: #d97757;
+				--danger: #ff6b6b;
+			}
+
+			* {
+				box-sizing: border-box;
+				margin: 0;
+				padding: 0;
+			}
+
+			html,
+			body {
+				height: 100%;
+				background: transparent;
+				overflow: hidden;
+				-webkit-user-select: none;
+				user-select: none;
+				cursor: default;
+				font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+				color: var(--text);
+			}
+
+			body {
+				display: flex;
+				align-items: flex-end;
+				justify-content: center;
+				padding: 24px;
+			}
+
+			#bar {
+				width: 100%;
+				background: var(--surface);
+				border: 1px solid var(--border);
+				border-radius: 20px;
+				box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+				padding: 18px 22px 16px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				max-height: 100%;
+				opacity: 0;
+				transform: translateY(10px);
+				transition:
+					opacity 140ms ease,
+					transform 140ms ease;
+			}
+
+			body.is-open #bar {
+				opacity: 1;
+				transform: translateY(0);
+			}
+
+			#top {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+			}
+
+			#meter {
+				display: flex;
+				align-items: center;
+				gap: 3px;
+				height: 22px;
+				width: 46px;
+				flex: none;
+			}
+
+			#meter i {
+				display: block;
+				width: 4px;
+				height: 5px;
+				border-radius: 2px;
+				background: var(--accent);
+				opacity: 0.85;
+				transition: height 70ms linear;
+			}
+
+			body:not(.state-listening) #meter i {
+				background: var(--muted);
+				height: 5px !important;
+			}
+
+			body.state-thinking #meter i {
+				animation: pulse 1s ease-in-out infinite;
+				background: var(--accent);
+			}
+
+			#meter i:nth-child(2) {
+				animation-delay: 0.12s;
+			}
+			#meter i:nth-child(3) {
+				animation-delay: 0.24s;
+			}
+			#meter i:nth-child(4) {
+				animation-delay: 0.36s;
+			}
+			#meter i:nth-child(5) {
+				animation-delay: 0.48s;
+			}
+
+			@keyframes pulse {
+				0%,
+				100% {
+					height: 5px;
+				}
+				50% {
+					height: 17px;
+				}
+			}
+
+			#status {
+				font-size: 13px;
+				font-weight: 600;
+				letter-spacing: 0.2px;
+				flex: 1;
+			}
+
+			#hint {
+				font-size: 11px;
+				color: var(--muted);
+				flex: none;
+			}
+
+			#heard {
+				font-size: 22px;
+				line-height: 1.3;
+				font-weight: 500;
+				min-height: 29px;
+				max-height: 88px;
+				overflow: hidden;
+			}
+
+			#heard.is-interim {
+				color: rgba(255, 255, 255, 0.72);
+			}
+
+			#heard:empty::before {
+				content: attr(data-placeholder);
+				color: var(--muted);
+				font-weight: 400;
+			}
+
+			#reply {
+				font-size: 15px;
+				line-height: 1.45;
+				color: rgba(255, 255, 255, 0.88);
+				max-height: 120px;
+				overflow-y: auto;
+				white-space: pre-wrap;
+			}
+
+			#reply:empty,
+			#activity:empty {
+				display: none;
+			}
+
+			#reply.is-error {
+				color: var(--danger);
+			}
+
+			#activity {
+				font-size: 12px;
+				color: var(--muted);
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="bar">
+			<div id="top">
+				<div id="meter"><i></i><i></i><i></i><i></i><i></i></div>
+				<div id="status">Listening</div>
+				<div id="hint">Enter to send · Esc to stop</div>
+			</div>
+			<div id="heard" data-placeholder="Say what you need…"></div>
+			<div id="reply"></div>
+			<div id="activity"></div>
+		</div>
+		<script type="module" src="hud.js"></script>
+	</body>
+</html>

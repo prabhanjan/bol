@@ -4,10 +4,20 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
-		"typecheck": "bun check src/typescript/index.ts"
+		"typecheck": "bun check src/typescript/index.ts src/windows/main/main.ts src/windows/renderer/hud.ts",
+		"build:brain": "bun build src/typescript/index.ts --compile --minify --target=bun-windows-x64 --outfile build/brain/bol-brain.exe",
+		"build:icon": "node assets/windows/make-tray-icon.mjs assets/windows/tray.png",
+		"build:windows": "bun run build:icon && bun run src/windows/build.ts",
+		"windows": "bun run build:windows && electron build/windows/main.cjs",
+		"preview:windows": "bun run build:windows && electron build/windows/preview.cjs",
+		"check:windows": "bun run src/windows/check.ts",
+		"control-check:windows": "bun run build:windows && electron build/windows/control-check.cjs"
 	},
 	"devDependencies": {
-		"@types/bun": "1.4.4"
+		"@types/bun": "1.4.4",
+		"@types/ws": "8.18.2",
+		"electron": "45.4.1",
+		"ws": "8.23.0"
 	},
 	"peerDependencies": {
 		"typescript": "7.0.2"
@@ -15,5 +25,8 @@
 	"dependencies": {
 		"@anthropic-ai/claude-agent-sdk": "0.3.319",
 		"zod": "4.6.7"
-	}
+	},
+	"trustedDependencies": [
+		"electron"
+	]
 }

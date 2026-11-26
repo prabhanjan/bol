@@ -28,6 +28,25 @@ macOS 13+, Apple silicon or Intel. Signed, notarized, and it updates itself when
 - **Dictation:** hold fn in any app, speak, let go to paste. Optional.
 - **Threads and memory:** every conversation and step, kept in `~/.bol`.
 
+## Windows
+
+Bol also runs on Windows 10/11, through an Electron host that replaces the Mac app around the same brain.
+Press **Ctrl+Alt+J**, talk, Enter to send, Esc to stop; replies are read back in a Windows voice.
+
+```powershell
+bun install
+bun run check:windows           # Claude Code, your login, the speech endpoint, the brain
+bun run control-check:windows   # real clicks and keystrokes, aimed at the test's own window
+bun run windows                 # build and start it
+```
+
+Needs Bun 1.4 or newer (the lockfile is version 2) and Claude Code on your PATH. Listening uses the same
+Claude endpoint the Mac app uses, with the login Claude Code already stored in `~/.claude/.credentials.json`.
+Computer use works too — screenshots, clicking, typing, scrolling and the clipboard, across every monitor,
+through a PowerShell helper rather than a native module, so there is nothing to compile.
+
+Not there yet: dictation, the threads and settings windows, and an installer. See `src/windows/CLAUDE.md`.
+
 ## Develop
 
 ```sh
@@ -35,11 +54,14 @@ macOS 13+, Apple silicon or Intel. Signed, notarized, and it updates itself when
 ./test.sh                    # type check, formatting, Swift tests
 ```
 
+On Windows: `bun run typecheck`, `bun fmt --check .`, and `bun run preview:windows` for pictures of the bar.
+
 Needs Bun and the Swift command-line tools. For permissions that survive rebuilds, create a code-signing
 certificate named "Bol Local Signing" in Keychain Access (or set `BOL_LOCAL_IDENTITY`).
 
 ```
 src/swift/        the menu-bar app (app, audio, speech-to-text, text-to-speech, hud, dictation, threads, settings…)
+src/windows/      the same, for Windows: an Electron host around the brain (main, renderer, checks, preview)
 src/typescript/   the brain: Claude Agent SDK, compiled to one executable
 tests/swift/      Swift Testing suites
 website/          agentbol.com and the update feed (latest.json), a Cloudflare Worker
