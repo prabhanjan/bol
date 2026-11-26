@@ -18,7 +18,7 @@ import {
 	shell,
 	Tray,
 } from 'electron'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -257,7 +257,7 @@ function sendSettingsConfig() {
 			claude: { path: claudeExecutable, plan: signedInPlan, version: claudeCodeVersion },
 			isHotkeyRegistered,
 			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
-			version: app.getVersion(),
+			version: bolVersion(),
 			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE, prompt: PROMPT_FILE },
 			workspaceDefault: WORKSPACE_DIR,
 			home: homedir(),
@@ -315,6 +315,20 @@ async function sendMemories() {
 		})
 	}
 	sendSettings({ event: { type: 'memories', items } })
+}
+
+/**
+ * Bol's own version. Run from source there is no packaged app for Electron to read one from, and
+ * `app.getVersion()` then answers with Electron's, so the repo's package.json is the source of truth.
+ */
+function bolVersion(): string {
+	if (app.isPackaged) return app.getVersion()
+	try {
+		const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))?.version
+		return typeof version === 'string' ? version : app.getVersion()
+	} catch {
+		return app.getVersion()
+	}
 }
 
 /** The instructions Bol appends to Claude Code's prompt, and the default to compare them against. */
@@ -841,6 +855,12 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'talk':
 			void openBar()
+			break
+		case 'recording':
+			// Electron gets the keystroke before the window does, so the old shortcut would open the bar
+			// while the user is typing its replacement.
+			if (input.isOn) globalShortcut.unregisterAll()
+			else registerHotkey()
 			break
 		case 'prompts':
 			void sendPrompts()

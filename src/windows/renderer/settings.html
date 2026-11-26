@@ -9,6 +9,7 @@
 		<title>Bol Settings</title>
 		<style>
 			:root {
+				color-scheme: light;
 				--bg: #f4f4f6;
 				--sidebar: rgba(0, 0, 0, 0.045);
 				--card: rgba(0, 0, 0, 0.028);
@@ -23,10 +24,12 @@
 				--warn: #c77d20;
 				--danger: #c0392b;
 				--track: rgba(0, 0, 0, 0.1);
+				--popup: #ffffff;
 			}
 
 			@media (prefers-color-scheme: dark) {
 				:root {
+					color-scheme: dark;
 					--bg: #1b1b1f;
 					--sidebar: rgba(0, 0, 0, 0.22);
 					--card: rgba(255, 255, 255, 0.035);
@@ -40,6 +43,7 @@
 					--warn: #e0a048;
 					--danger: #ff6b6b;
 					--track: rgba(255, 255, 255, 0.12);
+					--popup: #26262c;
 				}
 			}
 
@@ -429,6 +433,12 @@
 				min-width: 210px;
 			}
 
+			/* The popup is drawn by the system, so its rows need opaque colours of their own. */
+			option {
+				background: var(--popup);
+				color: var(--text);
+			}
+
 			input[type='text']:focus,
 			select:focus {
 				outline: 1px solid var(--accent);
@@ -685,6 +695,21 @@
 
 			button.btn:disabled {
 				opacity: 0.45;
+			}
+
+			button.recorder {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				min-width: 190px;
+				justify-content: center;
+				color: var(--muted);
+			}
+
+			button.recorder.is-recording {
+				outline: 1px solid var(--accent);
+				outline-offset: -1px;
+				color: var(--accent);
 			}
 
 			/* MCP servers, skills, health ─────────────────────────────────────── */
@@ -1341,7 +1366,7 @@
 									</div>
 								</div>
 								<div class="control">
-									<input type="text" id="hotkey" spellcheck="false" />
+									<button class="btn recorder" id="hotkey"></button>
 									<button class="btn" id="talk">Open Bar</button>
 								</div>
 							</div>
@@ -1354,7 +1379,8 @@
 							</div>
 						</div>
 						<div class="note">
-							An Electron accelerator, for example <code>Control+Alt+J</code> or <code>Super+J</code>.
+							Click the shortcut and press the new keys. Esc cancels. It needs a modifier (Ctrl, Alt,
+							Shift or the Windows key), unless it is a function key.
 						</div>
 					</div>
 

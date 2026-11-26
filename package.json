@@ -1,5 +1,6 @@
 {
 	"name": "bol-brain",
+	"version": "0.1.0",
 	"module": "src/typescript/index.ts",
 	"type": "module",
 	"private": true,

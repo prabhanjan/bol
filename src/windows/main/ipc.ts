@@ -136,6 +136,8 @@ export type SettingsInput =
 	| { type: 'launchAtLogin'; isOn: boolean }
 	| { type: 'brain'; action: 'restart' | 'reset' }
 	| { type: 'talk' }
+	/** Settings is recording a new shortcut: hold the global one back so it cannot fire mid-keystroke. */
+	| { type: 'recording'; isOn: boolean }
 	| { type: 'prompts' }
 	/** Save the instructions and restart the brain so the next turn uses them. */
 	| { type: 'applyPrompt'; text: string }

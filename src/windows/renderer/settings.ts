@@ -540,24 +540,16 @@ function fillVoices() {
 
 // Host events ─────────────────────────────────────────────────────────────────
 
-function drawKeycaps({ hotkey }: { hotkey: string }) {
-	const keys = $('talk-keys')
-	keys.textContent = ''
-	for (const part of hotkey.split('+')) {
-		keys.append(element({ tag: 'kbd', text: part.replace('Control', 'Ctrl').replace('Super', 'Win') }))
-	}
-}
-
 window.bolSettings.onEvent((event) => {
 	switch (event.type) {
 		case 'config': {
 			isLoading = true
 			current = event.config
-			$<HTMLInputElement>('hotkey').value = event.config.hotkey
 			$('hotkey-note').textContent = event.isHotkeyRegistered
 				? 'Press this anywhere to open the voice bar'
 				: 'Another app has claimed this shortcut. Try a different one.'
-			drawKeycaps({ hotkey: event.config.hotkey })
+			drawHotkey()
+			drawCaps({ node: $('talk-keys'), accelerator: event.config.hotkey })
 			$<HTMLSelectElement>('model').value = event.config.model
 			$<HTMLSelectElement>('effort').value = event.config.effort
 			$<HTMLInputElement>('screen').checked = event.config.isScreenEnabled
@@ -643,10 +635,128 @@ window.bolSettings.onEvent((event) => {
 	}
 })
 
-// Controls ────────────────────────────────────────────────────────────────────
+// The shortcut recorder ──────────────────────────────────────────────────────
 
-const hotkey = $<HTMLInputElement>('hotkey')
-hotkey.addEventListener('change', () => save({ change: { hotkey: hotkey.value.trim() } }))
+/**
+ * Keys that are not a letter or a digit, by `KeyboardEvent.code`, in the spelling Electron's
+ * accelerators use. Taken from the physical code rather than `key`, so a shortcut survives a keyboard
+ * layout change and Shift does not turn 3 into #.
+ */
+const KEY_NAMES: Record<string, string> = {
+	Space: 'Space',
+	Tab: 'Tab',
+	Enter: 'Return',
+	Backspace: 'Backspace',
+	Delete: 'Delete',
+	Insert: 'Insert',
+	Home: 'Home',
+	End: 'End',
+	PageUp: 'PageUp',
+	PageDown: 'PageDown',
+	ArrowUp: 'Up',
+	ArrowDown: 'Down',
+	ArrowLeft: 'Left',
+	ArrowRight: 'Right',
+	Comma: ',',
+	Period: '.',
+	Slash: '/',
+	Backslash: '\\',
+	Backquote: '`',
+	Minus: '-',
+	Equal: '=',
+	BracketLeft: '[',
+	BracketRight: ']',
+	Semicolon: ';',
+	Quote: "'",
+}
+
+/** The key the user pressed, or null when it was only a modifier (or nothing Electron can name). */
+function keyName({ code }: { code: string }): string | null {
+	if (/^Key[A-Z]$/.test(code)) return code.slice(3)
+	if (/^Digit[0-9]$/.test(code)) return code.slice(5)
+	if (/^Numpad[0-9]$/.test(code)) return `num${code.slice(6)}`
+	if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code
+	return KEY_NAMES[code] ?? null
+}
+
+/** Electron writes modifiers in this order, and so does the Mac app's recorder. */
+function modifiers({ event }: { event: KeyboardEvent }): string[] {
+	return [
+		...(event.ctrlKey ? ['Control'] : []),
+		...(event.altKey ? ['Alt'] : []),
+		...(event.shiftKey ? ['Shift'] : []),
+		...(event.metaKey ? ['Super'] : []),
+	]
+}
+
+/** Keycaps into a node: `Control+Alt+J` reads as Ctrl, Alt, J. */
+function drawCaps({ node, accelerator }: { node: HTMLElement; accelerator: string }) {
+	node.textContent = ''
+	for (const part of accelerator.split('+')) {
+		node.append(element({ tag: 'kbd', text: part.replace('Control', 'Ctrl').replace('Super', 'Win') }))
+	}
+}
+
+let isRecording = false
+
+function drawHotkey() {
+	const button = $('hotkey')
+	button.classList.toggle('is-recording', isRecording)
+	if (isRecording) {
+		button.textContent = 'Press keys…'
+		return
+	}
+	drawCaps({ node: button, accelerator: current?.hotkey ?? '' })
+}
+
+function stopRecording() {
+	if (!isRecording) return
+	isRecording = false
+	// The old shortcut was suspended so it could not fire while being retyped; let it back.
+	send({ input: { type: 'recording', isOn: false } })
+	drawHotkey()
+}
+
+function recordKey({ event }: { event: KeyboardEvent }) {
+	if (!isRecording) return
+	event.preventDefault()
+	event.stopPropagation()
+	const held = modifiers({ event })
+	// Esc on its own means "leave it as it was".
+	if (event.code === 'Escape' && held.length === 0) return stopRecording()
+	const key = keyName({ code: event.code })
+	const button = $('hotkey')
+	if (key == null) {
+		// Only modifiers so far: show them building up, and wait for the key that finishes it.
+		button.textContent = held.length === 0 ? 'Press keys…' : `${held.join('+').replace('Control', 'Ctrl')}+…`
+		return
+	}
+	// A function key is a shortcut on its own; anything else would swallow a letter everywhere.
+	if (held.length === 0 && !/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
+		button.textContent = 'Add Ctrl, Alt or Shift'
+		return
+	}
+	const accelerator = [...held, key].join('+')
+	isRecording = false
+	send({ input: { type: 'recording', isOn: false } })
+	save({ change: { hotkey: accelerator } })
+	// Draw it at once; the host confirms with a `config` event a moment later.
+	if (current != null) current.hotkey = accelerator
+	drawHotkey()
+}
+
+$<HTMLButtonElement>('hotkey').addEventListener('click', () => {
+	if (isRecording) return stopRecording()
+	isRecording = true
+	// Electron answers the global shortcut first, so Ctrl+Alt+J would open the bar mid-recording.
+	send({ input: { type: 'recording', isOn: true } })
+	drawHotkey()
+	$('hotkey').focus()
+})
+$<HTMLButtonElement>('hotkey').addEventListener('blur', stopRecording)
+window.addEventListener('keydown', (event) => recordKey({ event }), true)
+
+// Controls ────────────────────────────────────────────────────────────────────
 
 $<HTMLSelectElement>('model').addEventListener('change', (e) =>
 	save({ change: { model: (e.target as HTMLSelectElement).value as Config['model'] } }),
