@@ -146,6 +146,10 @@ window.bol.onEvent((event) => {
 			heard.textContent = event.text
 			heard.classList.toggle('is-interim', !event.isFinal)
 			break
+		case 'captureOnly':
+			// Dictation: the microphone runs, but the bar stays out of sight.
+			void startCapture()
+			break
 		case 'stopCapture':
 			stopCapture()
 			break

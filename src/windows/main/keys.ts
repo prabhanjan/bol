@@ -91,6 +91,23 @@ const KEYS: Record<string, number> = {
 	"'": 0xde,
 }
 
+/**
+ * Keys that can be held down to dictate. Deliberately a short list of keys that type nothing on their own,
+ * so holding one cannot leave stray characters in the app being dictated into. These are the side-specific
+ * virtual keys (VK_RCONTROL and friends), which is what reading live key state needs — the generic VK_CONTROL
+ * above cannot tell the two Ctrl keys apart.
+ */
+export const DICTATION_KEYS: Record<string, { code: number; title: string }> = {
+	rightcontrol: { code: 0xa3, title: 'Right Ctrl' },
+	leftcontrol: { code: 0xa2, title: 'Left Ctrl' },
+	rightalt: { code: 0xa5, title: 'Right Alt' },
+	rightshift: { code: 0xa1, title: 'Right Shift' },
+	capslock: { code: 0x14, title: 'Caps Lock' },
+	f13: { code: 0x7c, title: 'F13' },
+	pause: { code: 0x13, title: 'Pause' },
+	scrolllock: { code: 0x91, title: 'Scroll Lock' },
+}
+
 for (let index = 0; index <= 9; index++) KEYS[String(index)] = 0x30 + index
 for (let index = 0; index < 26; index++) KEYS[String.fromCharCode(97 + index)] = 0x41 + index
 for (let index = 1; index <= 24; index++) KEYS[`f${index}`] = 0x6f + index

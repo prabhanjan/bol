@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+		/>
+		<title>Bol dictation</title>
+		<style>
+			:root {
+				--surface: rgba(22, 22, 26, 0.95);
+				--border: rgba(255, 255, 255, 0.12);
+				--text: rgba(255, 255, 255, 0.96);
+				--muted: rgba(255, 255, 255, 0.5);
+				--accent: #d97757;
+				--danger: #ff6b6b;
+			}
+
+			* {
+				box-sizing: border-box;
+				margin: 0;
+				padding: 0;
+			}
+
+			html,
+			body {
+				height: 100%;
+				background: transparent;
+				overflow: hidden;
+				-webkit-user-select: none;
+				user-select: none;
+				cursor: default;
+				font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+				color: var(--text);
+			}
+
+			body {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 12px;
+			}
+
+			#pill {
+				display: flex;
+				align-items: center;
+				gap: 12px;
+				width: 100%;
+				background: var(--surface);
+				border: 1px solid var(--border);
+				border-radius: 999px;
+				box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+				padding: 10px 18px;
+				opacity: 0;
+				transform: scale(0.96);
+				transition:
+					opacity 120ms ease,
+					transform 120ms ease;
+			}
+
+			body.is-open #pill {
+				opacity: 1;
+				transform: scale(1);
+			}
+
+			#meter {
+				display: flex;
+				align-items: center;
+				gap: 3px;
+				height: 20px;
+				width: 38px;
+				flex: none;
+			}
+
+			#meter i {
+				display: block;
+				width: 4px;
+				height: 4px;
+				border-radius: 2px;
+				background: var(--accent);
+				transition: height 70ms linear;
+			}
+
+			body.phase-working #meter i {
+				background: var(--muted);
+				animation: pulse 0.9s ease-in-out infinite;
+			}
+
+			body.phase-error #meter i {
+				background: var(--danger);
+				height: 4px !important;
+			}
+
+			#meter i:nth-child(2) {
+				animation-delay: 0.1s;
+			}
+			#meter i:nth-child(3) {
+				animation-delay: 0.2s;
+			}
+			#meter i:nth-child(4) {
+				animation-delay: 0.3s;
+			}
+
+			@keyframes pulse {
+				0%,
+				100% {
+					height: 4px;
+				}
+				50% {
+					height: 14px;
+				}
+			}
+
+			#text {
+				flex: 1;
+				font-size: 14px;
+				line-height: 1.35;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				direction: rtl; /* keeps the newest words visible as the line fills */
+				text-align: left;
+			}
+
+			#text span {
+				direction: ltr;
+				unicode-bidi: embed;
+			}
+
+			#text.is-hint {
+				color: var(--muted);
+			}
+
+			body.phase-error #text {
+				color: var(--danger);
+			}
+		</style>
+	</head>
+	<body>
+		<div id="pill">
+			<div id="meter"><i></i><i></i><i></i><i></i></div>
+			<div id="text" class="is-hint"><span>Listening…</span></div>
+		</div>
+		<script type="module" src="pill.js"></script>
+	</body>
+</html>

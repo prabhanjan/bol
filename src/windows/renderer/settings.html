@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+		/>
+		<title>Bol Settings</title>
+		<style>
+			:root {
+				--bg: #f6f6f7;
+				--card: #ffffff;
+				--text: #17171a;
+				--muted: #6b6b73;
+				--border: rgba(0, 0, 0, 0.1);
+				--accent: #d97757;
+				--accent-text: #ffffff;
+				--danger: #c0392b;
+				--good: #2f8f5b;
+				--track: rgba(0, 0, 0, 0.1);
+			}
+
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #141417;
+					--card: #1c1c20;
+					--text: rgba(255, 255, 255, 0.94);
+					--muted: rgba(255, 255, 255, 0.5);
+					--border: rgba(255, 255, 255, 0.12);
+					--danger: #ff6b6b;
+					--good: #5fcf96;
+					--track: rgba(255, 255, 255, 0.14);
+				}
+			}
+
+			* {
+				box-sizing: border-box;
+				margin: 0;
+				padding: 0;
+			}
+
+			body {
+				background: var(--bg);
+				color: var(--text);
+				font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+				font-size: 14px;
+				line-height: 1.45;
+				padding: 24px 28px 40px;
+				-webkit-user-select: none;
+				user-select: none;
+			}
+
+			h1 {
+				font-size: 20px;
+				font-weight: 650;
+				margin-bottom: 2px;
+			}
+
+			#subtitle {
+				color: var(--muted);
+				font-size: 13px;
+				margin-bottom: 22px;
+			}
+
+			section {
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: 12px;
+				margin-bottom: 16px;
+				overflow: hidden;
+			}
+
+			h2 {
+				font-size: 12px;
+				font-weight: 650;
+				text-transform: uppercase;
+				letter-spacing: 0.6px;
+				color: var(--muted);
+				padding: 14px 16px 8px;
+			}
+
+			.row {
+				display: flex;
+				align-items: center;
+				gap: 16px;
+				padding: 11px 16px;
+				border-top: 1px solid var(--border);
+			}
+
+			.row:first-of-type {
+				border-top: none;
+			}
+
+			.label {
+				flex: 1;
+				min-width: 0;
+			}
+
+			.label b {
+				font-weight: 550;
+				display: block;
+			}
+
+			.label span {
+				color: var(--muted);
+				font-size: 12.5px;
+			}
+
+			input[type='text'],
+			input[type='number'],
+			select {
+				font: inherit;
+				font-size: 13px;
+				color: var(--text);
+				background: var(--bg);
+				border: 1px solid var(--border);
+				border-radius: 7px;
+				padding: 6px 9px;
+				min-width: 150px;
+			}
+
+			input[type='text']:focus,
+			input[type='number']:focus,
+			select:focus {
+				outline: 2px solid var(--accent);
+				outline-offset: -1px;
+			}
+
+			input[type='number'] {
+				min-width: 86px;
+			}
+
+			input[type='range'] {
+				width: 150px;
+				accent-color: var(--accent);
+			}
+
+			/* A switch, which reads at a glance better than a checkbox in a list of settings. */
+			.switch {
+				position: relative;
+				width: 42px;
+				height: 24px;
+				flex: none;
+			}
+
+			.switch input {
+				position: absolute;
+				opacity: 0;
+				width: 100%;
+				height: 100%;
+				margin: 0;
+				cursor: pointer;
+			}
+
+			.switch span {
+				position: absolute;
+				inset: 0;
+				background: var(--track);
+				border-radius: 999px;
+				transition: background 130ms ease;
+				pointer-events: none;
+			}
+
+			.switch span::after {
+				content: '';
+				position: absolute;
+				top: 3px;
+				left: 3px;
+				width: 18px;
+				height: 18px;
+				background: #fff;
+				border-radius: 50%;
+				box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+				transition: transform 130ms ease;
+			}
+
+			.switch input:checked + span {
+				background: var(--accent);
+			}
+
+			.switch input:checked + span::after {
+				transform: translateX(18px);
+			}
+
+			.switch input:focus-visible + span {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+
+			button {
+				font: inherit;
+				font-size: 13px;
+				color: var(--text);
+				background: var(--bg);
+				border: 1px solid var(--border);
+				border-radius: 7px;
+				padding: 6px 12px;
+				cursor: pointer;
+			}
+
+			button:hover {
+				border-color: var(--accent);
+			}
+
+			button.primary {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: var(--accent-text);
+			}
+
+			.buttons {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				padding: 12px 16px;
+				border-top: 1px solid var(--border);
+			}
+
+			.meter {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				padding: 10px 16px;
+				border-top: 1px solid var(--border);
+			}
+
+			.meter .name {
+				flex: 1;
+			}
+
+			.meter .track {
+				width: 160px;
+				height: 7px;
+				border-radius: 999px;
+				background: var(--track);
+				overflow: hidden;
+				flex: none;
+			}
+
+			.meter .fill {
+				height: 100%;
+				background: var(--good);
+				border-radius: 999px;
+			}
+
+			.meter .fill.warning {
+				background: var(--accent);
+			}
+
+			.meter .fill.critical {
+				background: var(--danger);
+			}
+
+			.meter .value {
+				width: 108px;
+				text-align: right;
+				color: var(--muted);
+				font-size: 12.5px;
+				flex: none;
+			}
+
+			.note {
+				padding: 10px 16px 14px;
+				color: var(--muted);
+				font-size: 12.5px;
+				border-top: 1px solid var(--border);
+			}
+
+			.pill {
+				display: inline-block;
+				padding: 1px 8px;
+				border-radius: 999px;
+				font-size: 12px;
+				border: 1px solid var(--border);
+				color: var(--muted);
+			}
+
+			.pill.good {
+				color: var(--good);
+				border-color: currentColor;
+			}
+
+			.pill.bad {
+				color: var(--danger);
+				border-color: currentColor;
+			}
+
+			#saved {
+				position: fixed;
+				right: 20px;
+				bottom: 16px;
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: 999px;
+				padding: 6px 14px;
+				font-size: 12.5px;
+				color: var(--muted);
+				opacity: 0;
+				transform: translateY(6px);
+				transition:
+					opacity 150ms ease,
+					transform 150ms ease;
+				pointer-events: none;
+			}
+
+			#saved.is-shown {
+				opacity: 1;
+				transform: translateY(0);
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Bol</h1>
+		<div id="subtitle">Talk to your PC. Claude does the work.</div>
+
+		<section>
+			<h2>Talking to Bol</h2>
+			<div class="row">
+				<div class="label">
+					<b>Shortcut</b>
+					<span id="hotkey-note">Press this anywhere to open the voice bar.</span>
+				</div>
+				<input type="text" id="hotkey" spellcheck="false" />
+			</div>
+			<div class="row">
+				<div class="label">
+					<b>Effort</b>
+					<span>How hard Claude thinks. Never below medium.</span>
+				</div>
+				<select id="effort">
+					<option value="medium">Medium</option>
+					<option value="high">High</option>
+					<option value="xhigh">Extra high</option>
+					<option value="max">Maximum</option>
+				</select>
+			</div>
+			<div class="row">
+				<div class="label">
+					<b>Let Bol see and use the screen</b>
+					<span>Screenshots, clicking and typing. Off means it can still use the shell and your files.</span>
+				</div>
+				<label class="switch"><input type="checkbox" id="screen" /><span></span></label>
+			</div>
+			<div class="row">
+				<div class="label">
+					<b>Working folder</b>
+					<span id="workspace-path">Where Bol's Claude Code runs.</span>
+				</div>
+				<button id="pick-workspace">Change…</button>
+			</div>
+		</section>
+
+		<section>
+			<h2>Dictation</h2>
+			<div class="row">
+				<div class="label">
+					<b>Hold a key to dictate</b>
+					<span>Speak while it is held; the words are typed where you were. This never calls the model.</span>
+				</div>
+				<label class="switch"><input type="checkbox" id="dictation" /><span></span></label>
+			</div>
+			<div class="row">
+				<div class="label"><b>Key to hold</b><span>Keys that type nothing on their own.</span></div>
+				<select id="dictation-key"></select>
+			</div>
+			<div class="row">
+				<div class="label"><b>Ignore taps shorter than</b><span>Milliseconds.</span></div>
+				<input type="number" id="dictation-hold" min="0" max="2000" step="50" />
+			</div>
+			<div class="row">
+				<div class="label">
+					<b>Deliver the words by</b>
+					<span>Pasting is instant and puts your clipboard back. Typing never touches the clipboard.</span>
+				</div>
+				<select id="dictation-delivery">
+					<option value="paste">Pasting</option>
+					<option value="type">Typing them out</option>
+				</select>
+			</div>
+		</section>
+
+		<section>
+			<h2>Replies</h2>
+			<div class="row">
+				<div class="label"><b>Read replies out loud</b><span>Uses the Windows voices.</span></div>
+				<label class="switch"><input type="checkbox" id="speech" /><span></span></label>
+			</div>
+			<div class="row">
+				<div class="label"><b>Voice</b></div>
+				<select id="voice"></select>
+			</div>
+			<div class="row">
+				<div class="label"><b>Speed</b></div>
+				<input type="range" id="rate" min="0.5" max="2" step="0.05" />
+			</div>
+			<div class="buttons">
+				<button id="test-voice">Test the voice</button>
+			</div>
+		</section>
+
+		<section>
+			<h2>Your Claude plan</h2>
+			<div id="plan"></div>
+			<div class="note" id="claude-note"></div>
+			<div class="buttons">
+				<button id="refresh-plan">Refresh</button>
+				<button id="open-folder">Open the Bol folder</button>
+				<button id="open-log">Open the log</button>
+				<button id="open-mcp">Edit MCP servers</button>
+			</div>
+		</section>
+
+		<section>
+			<h2>Conversation</h2>
+			<div class="buttons">
+				<button id="new-conversation">Start a new conversation</button>
+				<button id="restart-brain">Restart the brain</button>
+				<button id="talk" class="primary">Talk to Bol</button>
+			</div>
+			<div class="note">
+				Bol runs Claude Code with permission checks off: it acts on your PC without asking first.
+			</div>
+		</section>
+
+		<div id="saved">Saved</div>
+		<script type="module" src="settings.js"></script>
+	</body>
+</html>

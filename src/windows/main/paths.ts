@@ -9,6 +9,8 @@ export const LOG_FILE = join(BOL_DIR, 'bol-windows.log')
 /** The host's own settings. The brain's state (threads, memory, tasks) sits next to it, written by the brain. */
 export const CONFIG_FILE = join(BOL_DIR, 'windows.json')
 export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
+/** The user's own MCP servers, written by the brain and editable by hand (src/typescript/mcp-config.ts). */
+export const MCP_FILE = join(BOL_DIR, 'mcp.json')
 /**
  * Claude Code's subscription login. On Windows it is a plain JSON file with the same `claudeAiOauth`
  * object the Mac app reads out of the login keychain (see src/swift/core/claude-auth.swift).

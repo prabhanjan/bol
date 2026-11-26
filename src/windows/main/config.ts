@@ -20,6 +20,17 @@ export const Config = z.object({
 	speechRate: z.number().min(0.5).max(2).default(1.05),
 	/** Where the brain's Claude Code runs; null means ~/.bol/workspace. */
 	workspaceDir: z.string().nullable().default(null),
+	/** Hold a key, speak, let go, and the words are typed into whatever app you were in. */
+	isDictationEnabled: z.boolean().default(true),
+	/** A key from DICTATION_KEYS. Right Ctrl types nothing on its own, so holding it is safe. */
+	dictationKey: z.string().default('rightcontrol'),
+	/** Ignore a tap: a hold shorter than this was not someone starting to talk. */
+	dictationMinimumHoldMs: z.number().min(0).max(2000).default(250),
+	/**
+	 * How dictated words reach the app: through the clipboard and Ctrl+V (instant, and the previous
+	 * clipboard is put back), or typed character by character (slower, never touches the clipboard).
+	 */
+	dictationDelivery: z.enum(['paste', 'type']).default('paste'),
 })
 export type Config = z.infer<typeof Config>
 

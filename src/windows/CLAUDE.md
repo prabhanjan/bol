@@ -6,7 +6,10 @@ It owns the tray icon, the global hotkey, the bar, the microphone and the voice;
 main/              the main process: brain-bridge, claude-auth, stt-claude, config, tray and hotkey (main.ts)
 main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
-renderer/          the bar: hud.html, hud.ts (microphone and speech), pcm-worklet.js
+main/dictation.ts  hold a key, speak, let go: the words are typed where you were
+main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
+main/plan-usage.ts how much of the Claude subscription is left
+renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -18,6 +21,11 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 - Audio and speech must stay in the renderer: `getUserMedia` and the SAPI voices behind `speechSynthesis`
   only exist there. The speech WebSocket must stay in main: a browser WebSocket cannot set the
   `Authorization` header the endpoint needs.
+- One microphone, two users. The bar's window owns capture for both itself and dictation, which is why it
+  has `backgroundThrottling: false` — hidden, it is still recording. Audio goes to whichever is listening.
+- The dictation pill is `focusable: false` and only ever `showInactive()`. A window that took focus would
+  take the keystrokes with it, and the words would land in Bol instead of the app being dictated into.
+- Dictation makes no model call at all, which is the point of it: it costs nothing against the plan.
 - Never `__dirname` for paths at runtime — the bundler replaces it with the source directory. Use `HERE`
   and `ROOT` from `main/here.ts`.
 - Chromium rewrites the command line and mixes its own switches into `argv`, so options carry their value

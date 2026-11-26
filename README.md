@@ -40,12 +40,19 @@ bun run control-check:windows   # real clicks and keystrokes, aimed at the test'
 bun run windows                 # build and start it
 ```
 
+Hold **Right Ctrl** anywhere to dictate: speak, let go, and the words are typed where you were. Dictation
+never calls the model, so it costs nothing against your Claude plan. The tray icon opens Settings.
+
 Needs Bun 1.4 or newer (the lockfile is version 2) and Claude Code on your PATH. Listening uses the same
 Claude endpoint the Mac app uses, with the login Claude Code already stored in `~/.claude/.credentials.json`.
 Computer use works too — screenshots, clicking, typing, scrolling and the clipboard, across every monitor,
 through a PowerShell helper rather than a native module, so there is nothing to compile.
 
-Not there yet: dictation, the threads and settings windows, and an installer. See `src/windows/CLAUDE.md`.
+```powershell
+bun run usage:windows   # how much of your Claude plan is left
+```
+
+Not there yet: the threads window and an installer. See `src/windows/CLAUDE.md`.
 
 ## Develop
 

@@ -1,48 +1,47 @@
-// Renders the bar with canned content and saves a picture of it, the way the Mac app's *-preview.swift
-// files let you look at a view without running the whole thing.
+// Renders every window with canned content and saves pictures of them, the way the Mac app's
+// *-preview.swift files let you look at a view without running the whole thing.
 //
-//   bun run preview:windows            every state, into build/windows/preview-*.png
+//   bun run preview:windows            into build/windows/preview-*.png
 
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { Config } from './main/config'
 import { HERE } from './main/here'
-import { HOST_CHANNEL, type HostEvent } from './main/ipc'
+import { DICTATION_KEYS } from './main/keys'
+import {
+	HOST_CHANNEL,
+	PILL_CHANNEL,
+	SETTINGS_CHANNEL,
+	type HostEvent,
+	type PillEvent,
+	type SettingsEvent,
+} from './main/ipc'
 
-const SCENES: { name: string; events: HostEvent[] }[] = [
+const ASKED = 'move my unread invoices into a folder and tell me what they add up to'
+
+const BAR_SCENES: { name: string; events: HostEvent[] }[] = [
 	{
-		name: 'listening',
+		name: 'bar-listening',
 		events: [
 			{ type: 'listen' },
 			{ type: 'state', state: 'listening' },
-			{
-				type: 'transcript',
-				text: 'move my unread invoices into a folder and tell me what they add up to',
-				isFinal: false,
-			},
+			{ type: 'transcript', text: ASKED, isFinal: false },
 		],
 	},
 	{
-		name: 'working',
+		name: 'bar-working',
 		events: [
 			{ type: 'state', state: 'thinking' },
-			{
-				type: 'transcript',
-				text: 'move my unread invoices into a folder and tell me what they add up to',
-				isFinal: true,
-			},
+			{ type: 'transcript', text: ASKED, isFinal: true },
 			{ type: 'activity', text: 'Bash · dir /b Downloads\\*.pdf' },
 		],
 	},
 	{
-		name: 'answered',
+		name: 'bar-answered',
 		events: [
 			{ type: 'state', state: 'speaking' },
-			{
-				type: 'transcript',
-				text: 'move my unread invoices into a folder and tell me what they add up to',
-				isFinal: true,
-			},
+			{ type: 'transcript', text: ASKED, isFinal: true },
 			{
 				type: 'result',
 				text: 'Moved nine invoices into Documents\\Invoices. They come to 4,312 rupees.',
@@ -51,7 +50,7 @@ const SCENES: { name: string; events: HostEvent[] }[] = [
 		],
 	},
 	{
-		name: 'error',
+		name: 'bar-error',
 		events: [
 			{ type: 'state', state: 'idle' },
 			{ type: 'error', message: 'Sign in to Claude Code first: run claude in a terminal.' },
@@ -59,61 +58,125 @@ const SCENES: { name: string; events: HostEvent[] }[] = [
 	},
 ]
 
+const PILL_SCENES: { name: string; events: PillEvent[] }[] = [
+	{
+		name: 'pill-listening',
+		events: [
+			{ type: 'phase', phase: 'listening', text: '' },
+			{ type: 'level', level: 0.3 },
+		],
+	},
+	{
+		name: 'pill-heard',
+		events: [
+			{ type: 'phase', phase: 'listening', text: 'send him the revised scope by Thursday please' },
+			{ type: 'level', level: 0.5 },
+		],
+	},
+	{
+		name: 'pill-typing',
+		events: [{ type: 'phase', phase: 'working', text: 'send him the revised scope by Thursday please' }],
+	},
+]
+
 const wait = ({ ms }: { ms: number }) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** A preview must never hang a build: it says what went wrong and gets out of the way. */
+/** capturePage hands back the last painted frame, so wait for the page to actually draw. */
+async function shoot({ window, name }: { window: BrowserWindow; name: string }) {
+	await window.webContents.executeJavaScript(
+		'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+	)
+	await wait({ ms: 350 })
+	const file = join(HERE, `preview-${name}.png`)
+	await writeFile(file, (await window.webContents.capturePage()).toPNG())
+	console.log(`wrote ${file}`)
+}
+
 setTimeout(() => {
 	console.error('preview: gave up waiting')
 	app.exit(1)
-}, 30_000)
+}, 60_000)
 
 void app.whenReady().then(async () => {
-	const window = new BrowserWindow({
+	ipcMain.on('bol:window', () => {})
+	ipcMain.on('bol:settings-input', () => {})
+
+	// The voice bar, over a mid-tone background so it looks the way it sits over a desktop.
+	const bar = new BrowserWindow({
 		width: 760,
 		height: 300,
 		show: false,
 		frame: false,
-		// Not transparent, so the picture shows the bar the way it sits over a desktop.
 		backgroundColor: '#3a3f46',
 		webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: false },
 	})
-	window.webContents.on('console-message', (_event, _level, message) => console.log(`bar: ${message}`))
-	window.webContents.on('did-fail-load', (_event, code, description) =>
-		console.error(`preview: the page did not load (${code} ${description})`),
-	)
-	window.webContents.on('preload-error', (_event, path, error) =>
-		console.error(`preview: preload failed (${path}: ${error.message})`),
-	)
-	await window.loadFile(join(HERE, 'hud.html'))
-	console.log('preview: page loaded')
-	// The bar speaks and captures on its own; in a preview nothing should reach the host, and nothing
-	// should be read out loud.
-	ipcMain.on('bol:window', () => {})
-	window.webContents.send(HOST_CHANNEL, {
+	bar.webContents.on('console-message', (_event, _level, message) => console.log(`bar: ${message}`))
+	await bar.loadFile(join(HERE, 'hud.html'))
+	bar.webContents.send(HOST_CHANNEL, {
 		type: 'config',
 		hotkey: 'Control+Alt+J',
 		isSpeechEnabled: false,
 		voice: null,
 		speechRate: 1,
 	} satisfies HostEvent)
-	// Shown and composited: capturePage has nothing to copy from a window that was never drawn.
-	window.show()
+	bar.show()
 	await wait({ ms: 700 })
-
-	for (const scene of SCENES) {
-		window.webContents.send(HOST_CHANNEL, { type: 'hide' } satisfies HostEvent)
+	for (const scene of BAR_SCENES) {
+		bar.webContents.send(HOST_CHANNEL, { type: 'hide' } satisfies HostEvent)
 		await wait({ ms: 250 })
-		for (const event of scene.events) window.webContents.send(HOST_CHANNEL, event)
-		// Wait for the page to actually draw: capturePage hands back the last painted frame, so a shot
-		// taken on a timer alone can show the scene before this one.
-		await window.webContents.executeJavaScript(
-			'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
-		)
-		await wait({ ms: 350 })
-		const image = await window.webContents.capturePage()
-		const file = join(HERE, `preview-${scene.name}.png`)
-		await writeFile(file, image.toPNG())
-		console.log(`wrote ${file}`)
+		for (const event of scene.events) bar.webContents.send(HOST_CHANNEL, event)
+		await shoot({ window: bar, name: scene.name })
 	}
+	bar.hide()
+	await wait({ ms: 300 })
+
+	// The dictation pill.
+	const pill = new BrowserWindow({
+		width: 460,
+		height: 70,
+		show: false,
+		frame: false,
+		backgroundColor: '#3a3f46',
+		webPreferences: { preload: join(HERE, 'preload-pill.cjs'), contextIsolation: true, sandbox: false },
+	})
+	await pill.loadFile(join(HERE, 'pill.html'))
+	pill.show()
+	await wait({ ms: 500 })
+	for (const scene of PILL_SCENES) {
+		for (const event of scene.events) pill.webContents.send(PILL_CHANNEL, event)
+		await shoot({ window: pill, name: scene.name })
+	}
+	pill.hide()
+	await wait({ ms: 300 })
+
+	// Settings, with a configuration that is all defaults.
+	const settings = new BrowserWindow({
+		width: 680,
+		height: 900,
+		show: false,
+		autoHideMenuBar: true,
+		backgroundColor: '#141417',
+		webPreferences: { preload: join(HERE, 'preload-settings.cjs'), contextIsolation: true, sandbox: false },
+	})
+	settings.webContents.on('console-message', (_event, _level, message) => console.log(`settings: ${message}`))
+	await settings.loadFile(join(HERE, 'settings.html'))
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'config',
+		config: Config.parse({}),
+		dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
+		claude: { path: 'C:\\Users\\you\\.local\\bin\\claude.exe', plan: 'Claude Max' },
+		isHotkeyRegistered: true,
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'plan',
+		limits: [
+			{ title: 'Weekly · all models', percent: 4, resetsIn: 'resets in 6d', severity: 'normal' },
+			{ title: 'Weekly · Opus', percent: 62, resetsIn: 'resets in 6d', severity: 'warning' },
+		],
+	} satisfies SettingsEvent)
+	settings.show()
+	await wait({ ms: 700 })
+	await shoot({ window: settings, name: 'settings' })
+
 	app.quit()
 })

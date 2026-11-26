@@ -11,7 +11,8 @@
 		"windows": "bun run build:windows && electron build/windows/main.cjs",
 		"preview:windows": "bun run build:windows && electron build/windows/preview.cjs",
 		"check:windows": "bun run src/windows/check.ts",
-		"control-check:windows": "bun run build:windows && electron build/windows/control-check.cjs"
+		"control-check:windows": "bun run build:windows && electron build/windows/control-check.cjs",
+		"usage:windows": "bun run src/windows/usage.ts"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.4",

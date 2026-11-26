@@ -5,7 +5,7 @@
 // and speech out happen in the window, which has the microphone and the system voices; the network, the
 // brain and the hotkey live here.
 
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
@@ -13,9 +13,23 @@ import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, forgetCachedLogin } from './claude-auth'
 import { readConfig, writeConfig, type Config } from './config'
 import { Control, type ControlAction } from './control'
-import { HOST_CHANNEL, WINDOW_CHANNEL, type HostEvent, type WindowEvent } from './ipc'
+import { Dictation } from './dictation'
+import {
+	HOST_CHANNEL,
+	PILL_CHANNEL,
+	SETTINGS_CHANNEL,
+	SETTINGS_INPUT_CHANNEL,
+	WINDOW_CHANNEL,
+	type HostEvent,
+	type PillEvent,
+	type SettingsEvent,
+	type SettingsInput,
+	type WindowEvent,
+} from './ipc'
+import { DICTATION_KEYS } from './keys'
 import { log } from './log'
-import { BOL_DIR, LOG_FILE, WORKSPACE_DIR } from './paths'
+import { BOL_DIR, LOG_FILE, MCP_FILE, WORKSPACE_DIR } from './paths'
+import { planUsage } from './plan-usage'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 
 /** How long the bar stays up after Bol has finished answering. */
@@ -29,9 +43,14 @@ type State = 'idle' | 'listening' | 'thinking' | 'speaking'
 
 let config: Config = readConfig()
 let window: BrowserWindow | null = null
+let pill: BrowserWindow | null = null
+let settings: BrowserWindow | null = null
 let tray: Tray | null = null
+let isHotkeyRegistered = false
 let brain: Brain | null = null
 const control = new Control()
+let dictation: Dictation | null = null
+let signedInPlan: string | null = null
 let listening: ClaudeSpeechToTextSession | null = null
 let state: State = 'idle'
 let hideTimer: NodeJS.Timeout | null = null
@@ -83,7 +102,13 @@ function createWindow() {
 		alwaysOnTop: true,
 		hasShadow: false,
 		fullscreenable: false,
-		webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: false },
+		webPreferences: {
+			preload: join(HERE, 'preload.cjs'),
+			contextIsolation: true,
+			sandbox: false,
+			// Hidden, this window still captures the microphone for dictation.
+			backgroundThrottling: false,
+		},
 	})
 	bar.setAlwaysOnTop(true, 'screen-saver')
 	bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -104,6 +129,118 @@ function placeWindow() {
 	const work = screen.getPrimaryDisplay().workArea
 	const [width = 760, height = 300] = window.getSize()
 	window.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 40))
+}
+
+// The dictation pill ──────────────────────────────────────────────────────────
+
+function sendPill({ event }: { event: PillEvent }) {
+	pill?.webContents.send(PILL_CHANNEL, event)
+}
+
+/**
+ * Never focusable: dictation types into the app the user is already in, and a window that took focus
+ * would take the keystrokes with it.
+ */
+function createPill() {
+	const bubble = new BrowserWindow({
+		width: 460,
+		height: 70,
+		show: false,
+		frame: false,
+		transparent: true,
+		resizable: false,
+		skipTaskbar: true,
+		alwaysOnTop: true,
+		focusable: false,
+		hasShadow: false,
+		webPreferences: { preload: join(HERE, 'preload-pill.cjs'), contextIsolation: true, sandbox: false },
+	})
+	bubble.setAlwaysOnTop(true, 'screen-saver')
+	bubble.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+	void bubble.loadFile(join(HERE, 'pill.html'))
+	bubble.on('closed', () => {
+		pill = null
+	})
+	pill = bubble
+}
+
+function showPill() {
+	if (pill == null) createPill()
+	const work = screen.getPrimaryDisplay().workArea
+	const [width = 460, height = 70] = pill?.getSize() ?? []
+	pill?.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 70))
+	// showInactive, never show: the app being dictated into keeps the keyboard.
+	pill?.showInactive()
+}
+
+// Settings ────────────────────────────────────────────────────────────────────
+
+function sendSettings({ event }: { event: SettingsEvent }) {
+	settings?.webContents.send(SETTINGS_CHANNEL, event)
+}
+
+function openSettings() {
+	if (settings != null) {
+		if (settings.isMinimized()) settings.restore()
+		settings.show()
+		settings.focus()
+		return
+	}
+	const panel = new BrowserWindow({
+		width: 680,
+		height: 820,
+		minWidth: 560,
+		minHeight: 480,
+		title: 'Bol Settings',
+		show: false,
+		autoHideMenuBar: true,
+		backgroundColor: '#141417',
+		webPreferences: { preload: join(HERE, 'preload-settings.cjs'), contextIsolation: true, sandbox: false },
+	})
+	void panel.loadFile(join(HERE, 'settings.html'))
+	panel.once('ready-to-show', () => panel.show())
+	panel.on('closed', () => {
+		settings = null
+	})
+	settings = panel
+}
+
+function sendSettingsConfig() {
+	sendSettings({
+		event: {
+			type: 'config',
+			config,
+			dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
+			claude: { path: claudeExecutable, plan: signedInPlan },
+			isHotkeyRegistered,
+		},
+	})
+}
+
+/** Saves a change and does whatever it implies: a new shortcut, a different dictation key, a new brain. */
+function applyConfig({ change }: { change: Partial<Config> }) {
+	const before = config
+	config = { ...config, ...change }
+	writeConfig({ config })
+	if (change.hotkey != null && change.hotkey !== before.hotkey) registerHotkey()
+	if (
+		change.isDictationEnabled !== undefined ||
+		change.dictationKey != null ||
+		(change.isDictationEnabled ?? before.isDictationEnabled) !== before.isDictationEnabled
+	) {
+		dictation?.restart()
+	}
+	// The brain reads effort, screen access and its folder from its environment, so those need a new one.
+	if (
+		(change.effort != null && change.effort !== before.effort) ||
+		(change.isScreenEnabled !== undefined && change.isScreenEnabled !== before.isScreenEnabled) ||
+		(change.workspaceDir !== undefined && change.workspaceDir !== before.workspaceDir)
+	) {
+		brain?.restart()
+	}
+	sendConfig()
+	sendSettingsConfig()
+	void refreshTrayMenu()
 }
 
 // Listening ───────────────────────────────────────────────────────────────────
@@ -185,6 +322,7 @@ function finishListening() {
 	listening?.cancel()
 	listening = null
 	if (text === '') {
+		log({ msg: 'bar: nothing was heard' })
 		send({ event: { type: 'error', message: 'I did not catch that.' } })
 		setState({ next: 'idle' })
 		hideBarSoon()
@@ -198,6 +336,7 @@ function finishListening() {
 
 /** Escape: stop whatever is happening and put the bar away. */
 function cancel() {
+	log({ msg: `bar: stopped while ${state}` })
 	send({ event: { type: 'stopCapture' } })
 	listening?.cancel()
 	listening = null
@@ -255,6 +394,35 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 	}
 }
 
+function startDictation() {
+	dictation = new Dictation({
+		control,
+		config: () => config,
+		// The bar and dictation share one microphone; whoever got there first keeps it.
+		isMicrophoneBusy: () => state !== 'idle',
+		startCapture: () => send({ event: { type: 'captureOnly' } }),
+		stopCapture: () => send({ event: { type: 'stopCapture' } }),
+		onPhase: ({ phase, text, message }) => {
+			if (phase === 'idle') {
+				sendPill({ event: { type: 'hide' } })
+				setTimeout(() => {
+					if (dictation?.isActive !== true) pill?.hide()
+				}, 200)
+				return
+			}
+			showPill()
+			sendPill({ event: { type: 'phase', phase, text, message } })
+			if (phase === 'error') {
+				setTimeout(() => {
+					sendPill({ event: { type: 'hide' } })
+					setTimeout(() => pill?.hide(), 200)
+				}, 2_600)
+			}
+		},
+	})
+	dictation.start()
+}
+
 function startBrain() {
 	brain = new Brain({
 		root: ROOT,
@@ -273,9 +441,15 @@ function startBrain() {
 
 function registerHotkey(): boolean {
 	globalShortcut.unregisterAll()
-	const isRegistered = globalShortcut.register(config.hotkey, () => void openBar())
-	log({ msg: isRegistered ? `hotkey: ${config.hotkey}` : `hotkey: ${config.hotkey} is taken by another app` })
-	return isRegistered
+	let registered = false
+	try {
+		registered = globalShortcut.register(config.hotkey, () => void openBar())
+	} catch (e) {
+		log({ msg: `hotkey: ${config.hotkey} is not a shortcut Windows understands (${(e as Error).message})` })
+	}
+	isHotkeyRegistered = registered
+	log({ msg: registered ? `hotkey: ${config.hotkey}` : `hotkey: ${config.hotkey} could not be registered` })
+	return registered
 }
 
 function sendConfig() {
@@ -292,9 +466,11 @@ function sendConfig() {
 
 async function refreshTrayMenu() {
 	const signedIn = await account()
+	signedInPlan = signedIn?.plan ?? null
 	tray?.setContextMenu(
 		Menu.buildFromTemplate([
 			{ label: `Talk to Bol (${config.hotkey})`, click: () => void openBar() },
+			{ label: 'Settings…', click: () => openSettings() },
 			{ type: 'separator' },
 			{ label: signedIn?.plan ?? 'Not signed in to Claude Code', enabled: false },
 			{
@@ -323,7 +499,7 @@ function buildTray() {
 	tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
 	tray.setToolTip('Bol')
 	void refreshTrayMenu()
-	tray.on('click', () => void openBar())
+	tray.on('click', () => openSettings())
 }
 
 // Wiring ──────────────────────────────────────────────────────────────────────
@@ -333,11 +509,15 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 		case 'ready':
 			sendConfig()
 			break
-		case 'pcm':
-			listening?.send({ pcm: Buffer.from(message.pcm) })
+		case 'pcm': {
+			const pcm = Buffer.from(message.pcm)
+			// Dictation and the bar never listen at once, so whichever is open takes the audio.
+			if (dictation?.acceptPcm({ pcm }) !== true) listening?.send({ pcm })
 			break
+		}
 		case 'level':
-			break // the bar draws its own meter; the host does not need it yet
+			if (dictation?.isActive === true) sendPill({ event: { type: 'level', level: message.level } })
+			break
 		case 'submit':
 			submit()
 			break
@@ -379,10 +559,12 @@ function ask({ text }: { text: string }) {
 
 /**
  * A second copy of Bol does not start another app: it hands its arguments to the one already running.
- * That is how `--talk` (open the bar), `--say "…"` (ask without the microphone) and `--quit` work.
+ * That is how `--talk` (open the bar), `--settings`, `--say "…"` (ask without the microphone) and
+ * `--quit` work.
  */
 function handleArguments({ argv }: { argv: string[] }) {
 	if (argv.includes('--quit')) return app.quit()
+	if (argv.includes('--settings')) return openSettings()
 	// Chromium reshuffles the command line, putting its own switches among ours, so the text travels
 	// inside the switch rather than after it.
 	const said = argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
@@ -390,21 +572,71 @@ function handleArguments({ argv }: { argv: string[] }) {
 	void openBar()
 }
 
+ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
+	switch (input.type) {
+		case 'ready':
+			sendSettingsConfig()
+			break
+		case 'save':
+			applyConfig({ change: input.config })
+			break
+		case 'plan':
+			void planUsage().then((result) => sendSettings({ event: { type: 'plan', ...result } }))
+			break
+		case 'open':
+			void shell.openPath(input.what === 'log' ? LOG_FILE : input.what === 'mcp' ? MCP_FILE : BOL_DIR)
+			break
+		case 'pickWorkspace': {
+			if (settings == null) break
+			void dialog
+				.showOpenDialog(settings, {
+					title: 'Where should Bol work?',
+					defaultPath: config.workspaceDir ?? WORKSPACE_DIR,
+					properties: ['openDirectory', 'createDirectory'],
+				})
+				.then((chosen) => {
+					if (chosen.canceled || chosen.filePaths[0] == null) return
+					applyConfig({ change: { workspaceDir: chosen.filePaths[0] } })
+				})
+			break
+		}
+		case 'brain':
+			if (input.action === 'restart') brain?.restart()
+			else brain?.send({ command: { type: 'reset' } })
+			break
+		case 'talk':
+			void openBar()
+			break
+		default:
+			break
+	}
+})
+
 if (!app.requestSingleInstanceLock()) {
 	app.quit()
 } else {
 	app.on('second-instance', (_event, argv) => handleArguments({ argv }))
 	void app.whenReady().then(() => {
+		// `--quit` with nothing running would otherwise start a copy that never stops, since only a second
+		// instance hands its arguments over.
+		if (process.argv.includes('--quit')) return app.quit()
 		mkdirSync(WORKSPACE_DIR, { recursive: true })
 		log({ msg: `bol for windows starting (claude: ${claudeExecutable ?? 'not found'})` })
 		createWindow()
+		createPill()
 		buildTray()
 		startBrain()
+		startDictation()
 		registerHotkey()
+		// A first instance started with a flag acts on it too.
+		if (process.argv.includes('--settings')) openSettings()
+		const said = process.argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
+		if (said != null && said !== '') setTimeout(() => ask({ text: said }), 1_500)
 	})
 	app.on('window-all-closed', () => {}) // the tray keeps Bol alive
 	app.on('will-quit', () => {
 		globalShortcut.unregisterAll()
+		dictation?.stop()
 		brain?.stop()
 		control.stop()
 	})

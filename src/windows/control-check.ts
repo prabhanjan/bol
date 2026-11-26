@@ -124,6 +124,19 @@ void app.whenReady().then(async () => {
 	record({ name: 'the clipboard', isOk: read.text === 'bol-clipboard-check', detail: read.text })
 	await clipboard.writeText(kept)
 
+	// Dictation's delivery path: clipboard, then Ctrl+V into whatever has focus.
+	await control.run({ action: { name: 'key', text: 'ctrl+a' } })
+	await control.run({ action: { name: 'key', text: 'backspace' } })
+	await control.run({ action: { name: 'write_clipboard', text: 'pasted by dictation' } })
+	const paste = await control.run({ action: { name: 'key', text: 'ctrl+v' } })
+	await wait({ ms: 400 })
+	const afterPaste = await window.webContents.executeJavaScript('document.querySelector("#box").value')
+	record({
+		name: 'dictation paste (ctrl+v)',
+		isOk: !paste.isError && afterPaste === 'pasted by dictation',
+		detail: `the box holds "${afterPaste}"`,
+	})
+
 	const pointer = await control.run({ action: { name: 'cursor_position' } })
 	record({ name: 'cursor_position', isOk: !pointer.isError, detail: pointer.text })
 

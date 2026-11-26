@@ -30,15 +30,22 @@ await build({
 	entrypoints: [
 		'src/windows/main/main.ts',
 		'src/windows/main/preload.ts',
+		'src/windows/main/preload-pill.ts',
+		'src/windows/main/preload-settings.ts',
 		'src/windows/preview.ts',
 		'src/windows/control-check.ts',
 	],
 	options: { target: 'node', format: 'cjs', naming: '[name].cjs', external: ['electron', 'ws'] },
 })
-await build({ entrypoints: ['src/windows/renderer/hud.ts'], options: { target: 'browser', format: 'esm' } })
-for (const file of ['hud.html', 'pcm-worklet.js']) {
+await build({
+	entrypoints: ['src/windows/renderer/hud.ts', 'src/windows/renderer/pill.ts', 'src/windows/renderer/settings.ts'],
+	options: { target: 'browser', format: 'esm' },
+})
+for (const file of ['hud.html', 'pill.html', 'settings.html', 'pcm-worklet.js']) {
 	await cp(join(ROOT, 'src/windows/renderer', file), join(OUT, file))
 }
 // The input helper ships as the script it is: PowerShell, not something to bundle.
-await cp(join(ROOT, 'src/windows/main/control-helper.ps1'), join(OUT, 'control-helper.ps1'))
+for (const script of ['control-helper.ps1', 'dictation-hotkey.ps1']) {
+	await cp(join(ROOT, 'src/windows/main', script), join(OUT, script))
+}
 console.log(`built ${OUT}`)
