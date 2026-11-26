@@ -45,7 +45,7 @@ for (const file of ['hud.html', 'pill.html', 'settings.html', 'pcm-worklet.js'])
 	await cp(join(ROOT, 'src/windows/renderer', file), join(OUT, file))
 }
 // The input helper ships as the script it is: PowerShell, not something to bundle.
-for (const script of ['control-helper.ps1', 'dictation-hotkey.ps1']) {
+for (const script of ['control-helper.ps1', 'dictation-hotkey.ps1', 'mouse-hotkey.ps1']) {
 	await cp(join(ROOT, 'src/windows/main', script), join(OUT, script))
 }
 console.log(`built ${OUT}`)

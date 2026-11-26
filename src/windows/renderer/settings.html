@@ -706,6 +706,24 @@
 				color: var(--muted);
 			}
 
+			.shortcuts {
+				display: flex;
+				flex-direction: column;
+				align-items: flex-end;
+				gap: 6px;
+			}
+
+			.shortcuts .line {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+
+			.shortcuts .refused {
+				font-size: 11.5px;
+				color: var(--warn);
+			}
+
 			button.recorder.is-recording {
 				outline: 1px solid var(--accent);
 				outline-offset: -1px;
@@ -1362,13 +1380,17 @@
 									<svg><use href="#i-sparkle" /></svg>
 									<div>
 										<b>Talk</b
-										><span id="hotkey-note">Press this anywhere to open the voice bar</span>
+										><span id="hotkey-note">Press any of these anywhere to open the voice bar</span>
 									</div>
 								</div>
-								<div class="control">
-									<button class="btn recorder" id="hotkey"></button>
-									<button class="btn" id="talk">Open Bar</button>
+								<div class="control wide shortcuts" id="hotkeys"></div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-chat" /></svg>
+									<div><b>Try it</b><span>Opens the bar from here</span></div>
 								</div>
+								<div class="control"><button class="btn" id="talk">Open Bar</button></div>
 							</div>
 							<div class="row">
 								<div class="label">
@@ -1379,8 +1401,10 @@
 							</div>
 						</div>
 						<div class="note">
-							Click the shortcut and press the new keys. Esc cancels. It needs a modifier (Ctrl, Alt,
-							Shift or the Windows key), unless it is a function key.
+							Click a shortcut and press the new keys, or use the mouse control you want: the wheel
+							click, a thumb button, or tilting the wheel sideways. Esc cancels. A key needs a modifier
+							(Ctrl, Alt, Shift or the Windows key) unless it is a function key. Bol never takes a mouse
+							event away from the app under the pointer, so clicking and scrolling carry on as usual.
 						</div>
 					</div>
 

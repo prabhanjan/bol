@@ -90,7 +90,8 @@ export type SettingsEvent =
 			/** The keys that can be held to dictate, for the picker. */
 			dictationKeys: { id: string; title: string }[]
 			claude: { path: string | null; plan: string | null; version: string | null }
-			isHotkeyRegistered: boolean
+			/** Shortcuts Windows refused, usually because another app claimed them first. */
+			refusedHotkeys: string[]
 			isLaunchAtLogin: boolean
 			/** Bol's own version, for the sidebar footer. */
 			version: string

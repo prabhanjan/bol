@@ -8,6 +8,8 @@ main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
 main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
+main/mouse-watcher.ts the mouse half of the Talk shortcut, and the names a `Mouse+...` binding can take
+main/mouse-hotkey.ps1 a low-level mouse hook: the tilt wheel, the wheel click and the thumb buttons
 main/plan-usage.ts how much of the Claude subscription is left
 main/health.ts    Claude Code, the login, the speech endpoint and plan usage, checked for real
 main/prompts.ts   the instructions appended to Claude Code's prompt (the brain owns both files)
@@ -50,6 +52,13 @@ know when touching it:
 - PowerShell unrolls arrays on the way out of a function, and an unrolled empty one reaches C# as `null`.
   Return arrays with a leading comma (`return , $array`), as `Read-Numbers` does.
 
+- The Talk shortcut is a list, not one binding, the way Typeless does it: every entry opens the bar.
+  Electron's globalShortcut is keyboard-only, so an entry of the form `Mouse+TiltLeft` goes to
+  mouse-watcher.ts instead, which runs a hook only while such a binding exists. The hook always calls the
+  next one: Bol listens to the mouse and never takes an event away from the app under the pointer.
+- A tilt wheel is not a button. Windows sends it as WM_MOUSEHWHEEL, a delta with no down or up, so it can
+  open the bar but could never be the dictation hold key; the thumb buttons and the wheel click are real
+  virtual keys and could be, if that is ever wanted.
 - Settings is one page with seven panes, not seven windows: the host sends one `config` event and the page
   fills every control from it. Everything saves as you change it, so there is no Save button to forget.
   Values the host cannot know (the installed Windows voices) are read in the renderer instead. The cards

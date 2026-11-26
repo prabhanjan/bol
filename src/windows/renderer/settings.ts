@@ -545,11 +545,13 @@ window.bolSettings.onEvent((event) => {
 		case 'config': {
 			isLoading = true
 			current = event.config
-			$('hotkey-note').textContent = event.isHotkeyRegistered
-				? 'Press this anywhere to open the voice bar'
-				: 'Another app has claimed this shortcut. Try a different one.'
-			drawHotkey()
-			drawCaps({ node: $('talk-keys'), accelerator: event.config.hotkey })
+			refused = event.refusedHotkeys
+			$('hotkey-note').textContent =
+				refused.length === 0
+					? 'Press any of these anywhere to open the voice bar'
+					: 'Another app has claimed one of these. Try a different one.'
+			drawHotkeys()
+			drawCaps({ node: $('talk-keys'), accelerator: event.config.hotkeys[0] ?? '' })
 			$<HTMLSelectElement>('model').value = event.config.model
 			$<HTMLSelectElement>('effort').value = event.config.effort
 			$<HTMLInputElement>('screen').checked = event.config.isScreenEnabled
@@ -670,6 +672,20 @@ const KEY_NAMES: Record<string, string> = {
 	Quote: "'",
 }
 
+/** What a `Mouse+…` shortcut is called, matching MOUSE_INPUTS in the host's mouse-watcher. */
+const MOUSE_TITLES: Record<string, string> = {
+	tiltleft: 'Tilt wheel left',
+	tiltright: 'Tilt wheel right',
+	middle: 'Wheel click',
+	back: 'Thumb button back',
+	forward: 'Thumb button forward',
+}
+
+function mouseTitle({ shortcut }: { shortcut: string }): string | null {
+	if (!shortcut.toLowerCase().startsWith('mouse+')) return null
+	return MOUSE_TITLES[shortcut.slice('mouse+'.length).toLowerCase()] ?? null
+}
+
 /** The key the user pressed, or null when it was only a modifier (or nothing Electron can name). */
 function keyName({ code }: { code: string }): string | null {
 	if (/^Key[A-Z]$/.test(code)) return code.slice(3)
@@ -689,72 +705,159 @@ function modifiers({ event }: { event: KeyboardEvent }): string[] {
 	]
 }
 
-/** Keycaps into a node: `Control+Alt+J` reads as Ctrl, Alt, J. */
+/** Keycaps into a node: `Control+Alt+J` reads as Ctrl, Alt, J; a mouse shortcut reads as its name. */
 function drawCaps({ node, accelerator }: { node: HTMLElement; accelerator: string }) {
 	node.textContent = ''
+	const mouse = mouseTitle({ shortcut: accelerator })
+	if (mouse != null) {
+		node.append(element({ tag: 'kbd', text: mouse }))
+		return
+	}
 	for (const part of accelerator.split('+')) {
 		node.append(element({ tag: 'kbd', text: part.replace('Control', 'Ctrl').replace('Super', 'Win') }))
 	}
 }
 
-let isRecording = false
+/** Shortcuts the host could not register, so the list can say which one is taken. */
+let refused: string[] = []
 
-function drawHotkey() {
-	const button = $('hotkey')
-	button.classList.toggle('is-recording', isRecording)
-	if (isRecording) {
-		button.textContent = 'Press keys…'
-		return
-	}
-	drawCaps({ node: button, accelerator: current?.hotkey ?? '' })
+/** Which shortcut in the list is being recorded, or null when none is. */
+let recordingAt: number | null = null
+
+function hotkeys(): string[] {
+	return current?.hotkeys ?? []
+}
+
+function drawHotkeys() {
+	const list = $('hotkeys')
+	list.textContent = ''
+	hotkeys().forEach((shortcut, index) => {
+		const line = element({ tag: 'div', className: 'line' })
+		const button = element({ tag: 'button', className: 'btn recorder' })
+		button.classList.toggle('is-recording', recordingAt === index)
+		if (recordingAt === index) button.textContent = 'Press keys, or use the mouse…'
+		else drawCaps({ node: button, accelerator: shortcut })
+		button.addEventListener('click', () => (recordingAt === index ? stopRecording() : startRecording({ index })))
+		line.append(button)
+		// The last one cannot go: with no shortcut at all there would be no way back to the bar.
+		if (hotkeys().length > 1) {
+			const remove = element({ tag: 'button', className: 'icon' })
+			remove.title = 'Remove this shortcut'
+			remove.append(icon({ name: 'trash' }))
+			remove.addEventListener('click', () => {
+				stopRecording()
+				saveHotkeys({ next: hotkeys().filter((_, at) => at !== index) })
+			})
+			line.append(remove)
+		}
+		list.append(line)
+		if (refused.includes(shortcut)) {
+			list.append(element({ tag: 'div', className: 'refused', text: 'Another app has claimed this one' }))
+		}
+	})
+	const add = element({ tag: 'button', className: 'btn', text: 'Add another' })
+	add.addEventListener('click', () => {
+		// A blank entry would be a shortcut that does nothing, so the new one starts recording at once.
+		saveHotkeys({ next: [...hotkeys(), PLACEHOLDER] })
+		startRecording({ index: hotkeys().length - 1 })
+	})
+	list.append(add)
+}
+
+/** What a shortcut shows while it has never been recorded. It is never registered. */
+const PLACEHOLDER = 'Unset'
+
+function saveHotkeys({ next }: { next: string[] }) {
+	if (current != null) current.hotkeys = next
+	save({ change: { hotkeys: next } })
+	drawHotkeys()
+	drawCaps({ node: $('talk-keys'), accelerator: next[0] ?? '' })
+}
+
+function startRecording({ index }: { index: number }) {
+	recordingAt = index
+	// Electron answers the shortcut before the window does, and the mouse watcher would open the bar on a
+	// tilt, so both are held back until this is over.
+	send({ input: { type: 'recording', isOn: true } })
+	drawHotkeys()
 }
 
 function stopRecording() {
-	if (!isRecording) return
-	isRecording = false
-	// The old shortcut was suspended so it could not fire while being retyped; let it back.
+	if (recordingAt == null) return
+	// A shortcut that was added but never recorded would sit in the list doing nothing.
+	const next = hotkeys().filter((shortcut, at) => !(at === recordingAt && shortcut === PLACEHOLDER))
+	recordingAt = null
 	send({ input: { type: 'recording', isOn: false } })
-	drawHotkey()
+	if (next.length !== hotkeys().length) saveHotkeys({ next })
+	else drawHotkeys()
 }
 
-function recordKey({ event }: { event: KeyboardEvent }) {
-	if (!isRecording) return
-	event.preventDefault()
-	event.stopPropagation()
-	const held = modifiers({ event })
-	// Esc on its own means "leave it as it was".
-	if (event.code === 'Escape' && held.length === 0) return stopRecording()
-	const key = keyName({ code: event.code })
-	const button = $('hotkey')
-	if (key == null) {
-		// Only modifiers so far: show them building up, and wait for the key that finishes it.
-		button.textContent = held.length === 0 ? 'Press keys…' : `${held.join('+').replace('Control', 'Ctrl')}+…`
-		return
-	}
-	// A function key is a shortcut on its own; anything else would swallow a letter everywhere.
-	if (held.length === 0 && !/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
-		button.textContent = 'Add Ctrl, Alt or Shift'
-		return
-	}
-	const accelerator = [...held, key].join('+')
-	isRecording = false
+function record({ shortcut }: { shortcut: string }) {
+	const index = recordingAt
+	if (index == null) return
+	recordingAt = null
 	send({ input: { type: 'recording', isOn: false } })
-	save({ change: { hotkey: accelerator } })
-	// Draw it at once; the host confirms with a `config` event a moment later.
-	if (current != null) current.hotkey = accelerator
-	drawHotkey()
+	saveHotkeys({ next: hotkeys().map((old, at) => (at === index ? shortcut : old)) })
 }
 
-$<HTMLButtonElement>('hotkey').addEventListener('click', () => {
-	if (isRecording) return stopRecording()
-	isRecording = true
-	// Electron answers the global shortcut first, so Ctrl+Alt+J would open the bar mid-recording.
-	send({ input: { type: 'recording', isOn: true } })
-	drawHotkey()
-	$('hotkey').focus()
-})
-$<HTMLButtonElement>('hotkey').addEventListener('blur', stopRecording)
-window.addEventListener('keydown', (event) => recordKey({ event }), true)
+/** Shows what is held so far, or why a key was refused, without ending the recording. */
+function sayWhileRecording({ text }: { text: string }) {
+	const button = $('hotkeys').querySelectorAll('button.recorder')[recordingAt ?? 0]
+	if (button != null) button.textContent = text
+}
+
+window.addEventListener(
+	'keydown',
+	(event) => {
+		if (recordingAt == null) return
+		event.preventDefault()
+		event.stopPropagation()
+		const held = modifiers({ event })
+		// Esc on its own means "leave it as it was".
+		if (event.code === 'Escape' && held.length === 0) return stopRecording()
+		const key = keyName({ code: event.code })
+		if (key == null) {
+			// Only modifiers so far: show them building up, and wait for the key that finishes it.
+			return sayWhileRecording({
+				text: held.length === 0 ? 'Press keys, or use the mouse…' : `${held.join('+').replace('Control', 'Ctrl')}+…`,
+			})
+		}
+		// A function key is a shortcut on its own; anything else would swallow a letter everywhere.
+		if (held.length === 0 && !/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) {
+			return sayWhileRecording({ text: 'Add Ctrl, Alt or Shift' })
+		}
+		record({ shortcut: [...held, key].join('+') })
+	},
+	true,
+)
+
+// The mouse, recorded the same way. Left and right are deliberately not offered: binding them would
+// make every ordinary click open the voice bar.
+window.addEventListener(
+	'mousedown',
+	(event) => {
+		if (recordingAt == null) return
+		const input = { 1: 'Middle', 3: 'Back', 4: 'Forward' }[event.button]
+		if (input == null) return
+		event.preventDefault()
+		event.stopPropagation()
+		record({ shortcut: `Mouse+${input}` })
+	},
+	true,
+)
+
+window.addEventListener(
+	'wheel',
+	(event) => {
+		if (recordingAt == null) return
+		// Only sideways: a vertical scroll is far too easy to trigger by accident to be a shortcut.
+		if (event.deltaX === 0) return sayWhileRecording({ text: 'Tilt the wheel sideways, not up and down' })
+		event.preventDefault()
+		event.stopPropagation()
+		record({ shortcut: `Mouse+${event.deltaX < 0 ? 'TiltLeft' : 'TiltRight'}` })
+	},
+	{ capture: true, passive: false },
+)
 
 // Controls ────────────────────────────────────────────────────────────────────
 

@@ -7,8 +7,12 @@ import { log } from './log'
 import { CONFIG_FILE } from './paths'
 
 export const Config = z.object({
-	/** An Electron accelerator. ⌘J on the Mac; ctrl+alt+J is the Windows equivalent that nothing else claims. */
-	hotkey: z.string().default('Control+Alt+J'),
+	/**
+	 * Everything that opens the voice bar, the way Typeless lets you bind several. Each one is either an
+	 * Electron accelerator (⌘J on the Mac; Control+Alt+J is the Windows equivalent nothing else claims) or
+	 * `Mouse+<control>` for a mouse control Electron's global shortcuts cannot reach (see MOUSE_INPUTS).
+	 */
+	hotkeys: z.array(z.string().min(1)).default(['Control+Alt+J']),
 	/** Never below medium, as on the Mac. */
 	effort: z.enum(['medium', 'high', 'xhigh', 'max']).default('medium'),
 	/** The model the brain runs. The Mac offers the same two. */
@@ -38,9 +42,18 @@ export const Config = z.object({
 })
 export type Config = z.infer<typeof Config>
 
+/** Settings written before the shortcut could be a list kept a single `hotkey`; it still means the same. */
+function migrate({ raw }: { raw: unknown }): unknown {
+	if (raw == null || typeof raw !== 'object') return raw
+	const object = raw as Record<string, unknown>
+	if (object['hotkeys'] != null || typeof object['hotkey'] !== 'string') return object
+	const { hotkey, ...rest } = object
+	return { ...rest, hotkeys: [hotkey] }
+}
+
 export function readConfig(): Config {
 	try {
-		return Config.parse(JSON.parse(readFileSync(CONFIG_FILE, 'utf8')))
+		return Config.parse(migrate({ raw: JSON.parse(readFileSync(CONFIG_FILE, 'utf8')) }))
 	} catch (e) {
 		if ((e as { code?: string }).code !== 'ENOENT') log({ msg: `config: unreadable, using defaults (${e})` })
 		return Config.parse({})

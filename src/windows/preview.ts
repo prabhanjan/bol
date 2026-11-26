@@ -162,10 +162,10 @@ void app.whenReady().then(async () => {
 	await settings.loadFile(join(HERE, 'settings.html'))
 	settings.webContents.send(SETTINGS_CHANNEL, {
 		type: 'config',
-		config: Config.parse({}),
+		config: Config.parse({ hotkeys: ['Control+Alt+J', 'Mouse+TiltLeft'] }),
 		dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
 		claude: { path: 'C:\\Users\\you\\.local\\bin\\claude.exe', plan: 'Claude Max', version: '2.1.327' },
-		isHotkeyRegistered: true,
+		refusedHotkeys: [],
 		isLaunchAtLogin: true,
 		version: '0.1.9',
 		files: {

@@ -43,7 +43,9 @@ bun run windows                 # build and start it
 Hold **Right Ctrl** anywhere to dictate: speak, let go, and the words are typed where you were. Dictation
 never calls the model, so it costs nothing against your Claude plan. The tray icon opens Settings, which
 has the Mac app's panes: Assistant (engine, health, plan usage, model, effort, instructions, MCP servers,
-skills, access), Voice, Listening, Dictation, Shortcuts, Memory and General.
+skills, access), Voice, Listening, Dictation, Shortcuts, Memory and General. The Talk shortcut can hold
+several bindings at once, and one of them can be a mouse control: the tilt wheel, the wheel click or a
+thumb button.
 
 Needs Bun 1.4 or newer (the lockfile is version 2) and Claude Code on your PATH. Listening uses the same
 Claude endpoint the Mac app uses, with the login Claude Code already stored in `~/.claude/.credentials.json`.

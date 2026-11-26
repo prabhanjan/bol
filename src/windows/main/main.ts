@@ -44,6 +44,7 @@ import {
 	type WindowEvent,
 } from './ipc'
 import { DICTATION_KEYS } from './keys'
+import { MouseWatcher, mouseInput, mouseTitle } from './mouse-watcher'
 import * as mcp from './mcp-config'
 import { log } from './log'
 import {
@@ -74,7 +75,10 @@ let window: BrowserWindow | null = null
 let pill: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
 let tray: Tray | null = null
-let isHotkeyRegistered = false
+/** Shortcuts Windows would not give Bol, usually because another app got there first. */
+let refusedHotkeys: string[] = []
+/** The mouse half of the Talk shortcut; it only runs a hook while a mouse binding exists. */
+const mouseWatcher = new MouseWatcher({ onTrigger: () => void openBar() })
 let brain: Brain | null = null
 /** What the Assistant pane's Engine badge says. The brain reports `ready` once it is up. */
 let brainState: 'ready' | 'restarting' = 'restarting'
@@ -255,7 +259,7 @@ function sendSettingsConfig() {
 			config,
 			dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
 			claude: { path: claudeExecutable, plan: signedInPlan, version: claudeCodeVersion },
-			isHotkeyRegistered,
+			refusedHotkeys,
 			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
 			version: bolVersion(),
 			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE, prompt: PROMPT_FILE },
@@ -384,7 +388,7 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 	const before = config
 	config = { ...config, ...change }
 	writeConfig({ config })
-	if (change.hotkey != null && change.hotkey !== before.hotkey) registerHotkey()
+	if (change.hotkeys != null) registerHotkeys()
 	if (
 		change.isDictationEnabled !== undefined ||
 		change.dictationKey != null ||
@@ -642,24 +646,51 @@ function startBrain() {
 
 // Tray and hotkey ─────────────────────────────────────────────────────────────
 
-function registerHotkey(): boolean {
+/**
+ * Everything that opens the bar. Keyboard shortcuts go to Electron; a mouse one cannot, because
+ * globalShortcut has no mouse accelerator, so those are handed to the watcher instead. One refused
+ * shortcut never costs the others: each is registered on its own and only its own name is reported back.
+ */
+function registerHotkeys() {
 	globalShortcut.unregisterAll()
-	let registered = false
-	try {
-		registered = globalShortcut.register(config.hotkey, () => void openBar())
-	} catch (e) {
-		log({ msg: `hotkey: ${config.hotkey} is not a shortcut Windows understands (${(e as Error).message})` })
+	const refused: string[] = []
+	const mouse: string[] = []
+	for (const shortcut of config.hotkeys) {
+		const input = mouseInput({ shortcut })
+		if (input != null) {
+			mouse.push(input)
+			continue
+		}
+		let registered = false
+		try {
+			registered = globalShortcut.register(shortcut, () => void openBar())
+		} catch (e) {
+			log({ msg: `hotkey: ${shortcut} is not a shortcut Windows understands (${(e as Error).message})` })
+		}
+		if (!registered) refused.push(shortcut)
 	}
-	isHotkeyRegistered = registered
-	log({ msg: registered ? `hotkey: ${config.hotkey}` : `hotkey: ${config.hotkey} could not be registered` })
-	return registered
+	refusedHotkeys = refused
+	mouseWatcher.watch({ inputs: mouse })
+	const taken = config.hotkeys.filter((shortcut) => !refused.includes(shortcut))
+	log({ msg: `hotkey: ${taken.length === 0 ? 'none registered' : taken.join(', ')}` })
+	if (refused.length > 0) log({ msg: `hotkey: refused ${refused.join(', ')}` })
+}
+
+/** The first keyboard shortcut, for the places that can only show one: the bar and the tray. */
+function firstHotkey(): string {
+	return config.hotkeys.find((shortcut) => mouseInput({ shortcut }) == null) ?? config.hotkeys[0] ?? ''
+}
+
+/** A shortcut as a person reads it, so the tray can say "Tilt wheel left" rather than Mouse+TiltLeft. */
+function hotkeyTitle({ shortcut }: { shortcut: string }): string {
+	return mouseTitle({ shortcut }) ?? shortcut
 }
 
 function sendConfig() {
 	send({
 		event: {
 			type: 'config',
-			hotkey: config.hotkey,
+			hotkey: firstHotkey(),
 			isSpeechEnabled: config.isSpeechEnabled,
 			voice: config.voice,
 			speechRate: config.speechRate,
@@ -672,7 +703,7 @@ async function refreshTrayMenu() {
 	signedInPlan = signedIn?.plan ?? null
 	tray?.setContextMenu(
 		Menu.buildFromTemplate([
-			{ label: `Talk to Bol (${config.hotkey})`, click: () => void openBar() },
+			{ label: `Talk to Bol (${hotkeyTitle({ shortcut: firstHotkey() })})`, click: () => void openBar() },
 			{ label: 'Settings…', click: () => openSettings() },
 			{ type: 'separator' },
 			{ label: signedIn?.plan ?? 'Not signed in to Claude Code', enabled: false },
@@ -859,8 +890,10 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 		case 'recording':
 			// Electron gets the keystroke before the window does, so the old shortcut would open the bar
 			// while the user is typing its replacement.
-			if (input.isOn) globalShortcut.unregisterAll()
-			else registerHotkey()
+			if (input.isOn) {
+				globalShortcut.unregisterAll()
+				mouseWatcher.stop()
+			} else registerHotkeys()
 			break
 		case 'prompts':
 			void sendPrompts()
@@ -918,7 +951,7 @@ if (!app.requestSingleInstanceLock()) {
 		buildTray()
 		startBrain()
 		startDictation()
-		registerHotkey()
+		registerHotkeys()
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
 		const said = process.argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
