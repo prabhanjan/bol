@@ -24,7 +24,7 @@ export function resolveControl({ id, ...result }: { id: string } & ControlResult
 }
 
 /** Has the app perform one action and returns its result as tool content (text plus any screenshots). */
-async function control({ action }: { action: Record<string, unknown> }) {
+export async function control({ action }: { action: Record<string, unknown> }) {
 	const id = `c${++controlSeq}`
 	const result = await new Promise<ControlResult>((resolve) => {
 		const timer = setTimeout(() => {

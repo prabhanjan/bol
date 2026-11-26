@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { SCREEN_MODE } from './constants'
-import { controlTools } from './control'
+import { control, controlTools } from './control'
 import { sh } from './utils'
+
+const IS_WINDOWS = process.platform === 'win32'
 
 /** Frontmost app, window title and (for browsers) the current URL. */
 async function frontmostContext(): Promise<{ app: string; title: string; url: string; bounds: number[] | null }> {
@@ -61,6 +63,9 @@ const makeLookAtScreen = ({ onScreen }: { onScreen: (event: { reason: string }) 
 		},
 		async ({ reason, scope }) => {
 			onScreen({ reason })
+			// On Windows the app looks for us: it owns the screen, as it does for every other control
+			// action, and there is no AppleScript to ask who is in front.
+			if (IS_WINDOWS) return control({ action: { name: 'look_at_screen', text: scope ?? 'window' } })
 			const ctx = await frontmostContext()
 			const file = join(tmpdir(), `bol-screen-${Date.now()}.jpg`)
 			const args = ['screencapture', '-x', '-t', 'jpg']

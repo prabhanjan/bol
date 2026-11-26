@@ -4,7 +4,7 @@
 
 import type { OnElicitation, Query } from '@anthropic-ai/claude-agent-sdk'
 import { emit, log } from './protocol'
-import { sh } from './utils'
+import { openUrl } from './utils'
 
 /**
  * Claude Code serves `mcp_authenticate` to SDK sessions, and the SDK's query has the method, but it isn't
@@ -38,7 +38,7 @@ export function findUrl(value: unknown): string | null {
 /** Opens a sign-in page in the default browser. Only web pages: never a file or another app's URL scheme. */
 async function openInBrowser({ url }: { url: string }): Promise<boolean> {
 	if (!/^https?:\/\//.test(url)) return false
-	await sh({ cmd: ['open', url] })
+	await openUrl({ url })
 	return true
 }
 
