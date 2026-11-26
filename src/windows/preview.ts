@@ -164,18 +164,19 @@ void app.whenReady().then(async () => {
 		type: 'config',
 		config: Config.parse({}),
 		dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
-		claude: { path: 'C:\Users\you\.local\bin\claude.exe', plan: 'Claude Max', version: '2.1.327' },
+		claude: { path: 'C:\\Users\\you\\.local\\bin\\claude.exe', plan: 'Claude Max', version: '2.1.327' },
 		isHotkeyRegistered: true,
 		isLaunchAtLogin: true,
 		version: '0.1.9',
 		files: {
-			config: 'C:\Users\you\.bol\windows.json',
-			memory: 'C:\Users\you\.bol\memory',
-			log: 'C:\Users\you\.bol\bol-windows.log',
-			mcp: 'C:\Users\you\.bol\mcp.json',
+			config: 'C:\\Users\\you\\.bol\\windows.json',
+			memory: 'C:\\Users\\you\\.bol\\memory',
+			log: 'C:\\Users\\you\\.bol\\bol-windows.log',
+			mcp: 'C:\\Users\\you\\.bol\\mcp.json',
+			prompt: 'C:\\Users\\you\\.bol\\system_prompt.md',
 		},
-		workspaceDefault: 'C:\Users\you\.bol\workspace',
-		home: 'C:\Users\you',
+		workspaceDefault: 'C:\\Users\\you\\.bol\\workspace',
+		home: 'C:\\Users\\you',
 	} satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, { type: 'brain', state: 'ready' } satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, {
@@ -202,18 +203,95 @@ void app.whenReady().then(async () => {
 	settings.webContents.send(SETTINGS_CHANNEL, {
 		type: 'memories',
 		items: [
-			{ file: 'a.md', name: 'prefers-chrome', description: 'Opens links in Chrome, never Edge.' },
-			{ file: 'b.md', name: 'work-hours', description: 'Heads-down 9 to 12; no interruptions then.' },
+			{ file: 'a.md', name: 'prefers-chrome', description: 'Opens links in Chrome, never Edge.', type: 'user' },
+			{
+				file: 'b.md',
+				name: 'work-hours',
+				description: 'Heads-down 9 to 12; no interruptions then.',
+				type: 'project',
+			},
 		],
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'health',
+		isChecking: false,
+		checkedAt: new Date().toISOString(),
+		items: [
+			{ id: 'claudeCode', title: 'Claude Code', isOk: true, text: 'v2.1.327', isEssential: true },
+			{ id: 'claudeAccount', title: 'Claude login', isOk: true, text: 'Claude Max · signed in', isEssential: true },
+			{
+				id: 'speechToText',
+				title: 'Listening',
+				isOk: true,
+				text: 'The speech endpoint accepted the login',
+				isEssential: true,
+			},
+			{ id: 'planUsage', title: 'Plan usage', isOk: true, text: '3 limits reported', isEssential: false },
+		],
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'prompts',
+		// The brain's own prompt, abbreviated: the picture only has to show the editor.
+		defaultText: [
+			'# You are Bol',
+			"You are Bol, the user's voice-driven personal assistant running on their Windows PC.",
+			'- The user talks to you out loud. Their words reach you as a speech-to-text transcript, which may',
+			'  contain recognition errors: infer the intended meaning.',
+			'- Your final reply is read aloud by a text-to-speech voice, so it MUST be short: usually one',
+			'  sentence, at most two, roughly 25 words.',
+			'- Plain spoken English only: no markdown, lists, code, emoji, URLs or file paths unless asked.',
+			'- Personality: calm, capable, efficient, with a light dry wit. Never sycophantic.',
+		].join('\n'),
+		customText: null,
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'skills',
+		skills: [
+			{ name: 'docx', description: 'Create and edit Word documents.' },
+			{ name: 'pdf', description: 'Read, split, merge and fill PDFs.' },
+			{ name: 'release', description: 'Tag a release and write the notes.' },
+		],
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'mcp',
+		entries: [
+			{ name: 'linear', kind: 'http', summary: 'https://mcp.linear.app/mcp', isEnabled: true },
+			{
+				name: 'github',
+				kind: 'stdio',
+				summary: 'npx -y @modelcontextprotocol/server-github',
+				isEnabled: true,
+			},
+			{ name: 'postgres', kind: 'stdio', summary: 'npx -y @bytebase/dbhub', isEnabled: false },
+		],
+		servers: [
+			{ name: 'linear', status: 'needs-auth', error: null, source: 'user', tools: null },
+			{ name: 'github', status: 'connected', error: null, source: 'user', tools: 34 },
+		],
+		problems: [],
+		signingIn: [],
+		error: null,
 	} satisfies SettingsEvent)
 	settings.show()
 	await wait({ ms: 700 })
-	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'memory', 'general']) {
+	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'memory', 'general']) {
 		await settings.webContents.executeJavaScript(
 			`document.querySelector('nav button[data-pane="${pane}"]').click()`,
 		)
 		await wait({ ms: 250 })
 		await shoot({ window: settings, name: `settings-${pane}` })
+		// A pane taller than the window needs more than one picture, or its lower cards never show up.
+		for (let frame = 2; frame <= 4; frame++) {
+			const isMore = await settings.webContents.executeJavaScript(
+				`(() => { const s = document.querySelector('#scroll')
+					if (s.scrollTop + s.clientHeight >= s.scrollHeight - 4) return false
+					s.scrollTop += s.clientHeight - 40
+					return true })()`,
+			)
+			if (isMore !== true) break
+			await wait({ ms: 250 })
+			await shoot({ window: settings, name: `settings-${pane}-${frame}` })
+		}
 	}
 
 	app.quit()

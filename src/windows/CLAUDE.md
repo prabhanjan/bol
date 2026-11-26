@@ -9,8 +9,11 @@ main/control-helper.ps1   the only thing that touches the pointer, keyboard and 
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
 main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
 main/plan-usage.ts how much of the Claude subscription is left
+main/health.ts    Claude Code, the login, the speech endpoint and plan usage, checked for real
+main/prompts.ts   the instructions appended to Claude Code's prompt (the brain owns both files)
+main/mcp-config.ts the user's own MCP servers in ~/.bol/mcp.json: list, enable, add, remove
 renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
-renderer/settings  a sidebar of panes over the Mac's cards and rows (src/swift/settings/)
+renderer/settings  a sidebar of seven panes over the Mac's cards and rows (src/swift/settings/)
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -47,8 +50,16 @@ know when touching it:
 - PowerShell unrolls arrays on the way out of a function, and an unrolled empty one reaches C# as `null`.
   Return arrays with a leading comma (`return , $array`), as `Read-Numbers` does.
 
-- Settings is one page with six panes, not six windows: the host sends one `config` event and the page
+- Settings is one page with seven panes, not seven windows: the host sends one `config` event and the page
   fills every control from it. Everything saves as you change it, so there is no Save button to forget.
-  Values the host cannot know (the installed Windows voices) are read in the renderer instead.
+  Values the host cannot know (the installed Windows voices) are read in the renderer instead. The cards
+  that need more than the config get an event each: `prompts`, `skills`, `mcp`, `health`, `plan`.
+- Anything the brain reads from its environment (effort, model, Chrome, screen access, the working folder)
+  only changes with a new brain, so `applyConfig` restarts it; the Instructions are read when a session
+  starts, so applying them restarts it too.
+- Skills and MCP status are the brain's to report, not the host's to discover: it emits `skills` and
+  `mcpStatus` (src/typescript/protocol.ts) and Settings shows whatever arrived last.
 
-Not built yet: the threads window, onboarding, and packaging into an installer.
+Not built yet: the threads window, onboarding, and packaging into an installer. Settings leaves out what
+Windows has no equivalent for (the Mac permission rows) and what the host cannot do yet: follow-up
+listening, double-tap dictation lock, ducking other apps' audio, and the updater.

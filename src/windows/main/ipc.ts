@@ -2,6 +2,8 @@
 // adding a message is one case in two switches.
 
 import type { Config } from './config'
+import type { HealthItem } from './health'
+import type { McpEntry } from './mcp-config'
 
 // The voice bar ───────────────────────────────────────────────────────────────
 
@@ -66,7 +68,20 @@ export type PlanLimit = {
 export type DictationRecord = { at: string; text: string }
 
 /** A memory the brain has written under ~/.bol/memory. */
-export type MemoryItem = { file: string; name: string; description: string }
+export type MemoryItem = { file: string; name: string; description: string; type: string }
+
+/** A skill the brain can use, as it reports them (src/typescript/protocol.ts). */
+export type SkillItem = { name: string; description: string }
+
+/** How the brain says one MCP server is doing. Its own servers and claude.ai connectors show up here too. */
+export type McpServerStatus = {
+	name: string
+	/** 'connected' | 'needs-auth' | 'failed' | 'pending', as the brain words it. */
+	status: string
+	error: string | null
+	source: string | null
+	tools: number | null
+}
 
 export type SettingsEvent =
 	| {
@@ -80,7 +95,7 @@ export type SettingsEvent =
 			/** Bol's own version, for the sidebar footer. */
 			version: string
 			/** Where things live, shown in General and opened from there. */
-			files: { config: string; memory: string; log: string; mcp: string }
+			files: { config: string; memory: string; log: string; mcp: string; prompt: string }
 			workspaceDefault: string
 			/** Your home folder, so Settings can write the short `~\...` form of a path. */
 			home: string
@@ -89,6 +104,20 @@ export type SettingsEvent =
 	| { type: 'brain'; state: 'ready' | 'restarting' }
 	| { type: 'dictations'; records: DictationRecord[] }
 	| { type: 'memories'; items: MemoryItem[] }
+	/** The instructions appended to Claude Code's prompt; `customText` null means the default is in use. */
+	| { type: 'prompts'; defaultText: string; customText: string | null }
+	| { type: 'skills'; skills: SkillItem[] }
+	/** Everything about MCP in one event: the file, what the brain makes of it, and what is being signed in. */
+	| {
+			type: 'mcp'
+			entries: McpEntry[]
+			servers: McpServerStatus[]
+			problems: { name: string; error: string }[]
+			signingIn: string[]
+			/** A problem with the file itself, or with the change Settings just asked for. */
+			error: string | null
+	  }
+	| { type: 'health'; items: HealthItem[]; isChecking: boolean; checkedAt: string | null }
 	| { type: 'saved' }
 
 export type SettingsInput =
@@ -99,12 +128,24 @@ export type SettingsInput =
 	| { type: 'memories' }
 	| { type: 'clearDictations' }
 	| { type: 'forgetMemory'; file: string }
+	/** Opens one memory's Markdown file. Only ever a path Settings was given. */
+	| { type: 'openMemory'; file: string }
 	| { type: 'copy'; text: string }
-	| { type: 'open'; what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' }
+	| { type: 'open'; what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' | 'prompt' }
 	| { type: 'pickWorkspace' }
 	| { type: 'launchAtLogin'; isOn: boolean }
 	| { type: 'brain'; action: 'restart' | 'reset' }
 	| { type: 'talk' }
+	| { type: 'prompts' }
+	/** Save the instructions and restart the brain so the next turn uses them. */
+	| { type: 'applyPrompt'; text: string }
+	| { type: 'skills' }
+	| { type: 'mcp' }
+	| { type: 'mcpEnabled'; name: string; isEnabled: boolean }
+	| { type: 'mcpRemove'; name: string }
+	| { type: 'mcpAdd'; json: string }
+	| { type: 'mcpSignIn'; name: string }
+	| { type: 'health' }
 
 export const SETTINGS_CHANNEL = 'bol:settings'
 export const SETTINGS_INPUT_CHANNEL = 'bol:settings-input'

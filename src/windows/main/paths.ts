@@ -13,6 +13,12 @@ export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
 export const MEMORY_DIR = join(BOL_DIR, 'memory')
 /** One line per dictation, so a paste that goes astray is still recoverable. */
 export const DICTATION_FILE = join(BOL_DIR, 'dictation.jsonl')
+/**
+ * The instructions Bol appends to Claude Code's system prompt. The brain rewrites the default file on
+ * every start and reads the other one when it exists, so Settings can show, edit and restore them.
+ */
+export const PROMPT_FILE = join(BOL_DIR, 'system_prompt.md')
+export const DEFAULT_PROMPT_FILE = join(BOL_DIR, 'default_system_prompt.md')
 /** The user's own MCP servers, written by the brain and editable by hand (src/typescript/mcp-config.ts). */
 export const MCP_FILE = join(BOL_DIR, 'mcp.json')
 /**

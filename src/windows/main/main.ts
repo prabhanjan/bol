@@ -28,6 +28,7 @@ import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogi
 import { readConfig, writeConfig, type Config } from './config'
 import { Control, type ControlAction } from './control'
 import { Dictation } from './dictation'
+import { checkHealth, type HealthItem } from './health'
 import {
 	HOST_CHANNEL,
 	PILL_CHANNEL,
@@ -38,12 +39,25 @@ import {
 	type PillEvent,
 	type SettingsEvent,
 	type SettingsInput,
+	type SkillItem,
+	type McpServerStatus,
 	type WindowEvent,
 } from './ipc'
 import { DICTATION_KEYS } from './keys'
+import * as mcp from './mcp-config'
 import { log } from './log'
-import { BOL_DIR, CONFIG_FILE, DICTATION_FILE, LOG_FILE, MCP_FILE, MEMORY_DIR, WORKSPACE_DIR } from './paths'
+import {
+	BOL_DIR,
+	CONFIG_FILE,
+	DICTATION_FILE,
+	LOG_FILE,
+	MCP_FILE,
+	MEMORY_DIR,
+	PROMPT_FILE,
+	WORKSPACE_DIR,
+} from './paths'
 import { planUsage } from './plan-usage'
+import { readPrompts, writePrompt } from './prompts'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 
 /** How long the bar stays up after Bol has finished answering. */
@@ -64,6 +78,17 @@ let isHotkeyRegistered = false
 let brain: Brain | null = null
 /** What the Assistant pane's Engine badge says. The brain reports `ready` once it is up. */
 let brainState: 'ready' | 'restarting' = 'restarting'
+/** What the brain last told us it can use and how its MCP servers are doing; Settings shows both. */
+let skills: SkillItem[] = []
+let mcpServers: McpServerStatus[] = []
+let mcpProblems: { name: string; error: string }[] = []
+/** Servers whose sign-in page is open, waiting for the user to finish in the browser. */
+let signingIn = new Set<string>()
+/** A problem with mcp.json, or with the change Settings last asked for. Cleared by the next one. */
+let mcpError: string | null = null
+let health: HealthItem[] = []
+let isCheckingHealth = false
+let healthCheckedAt: string | null = null
 /** Claude Code's version, asked once in the background and shown in Settings. */
 let claudeCodeVersion: string | null = null
 const control = new Control()
@@ -233,7 +258,7 @@ function sendSettingsConfig() {
 			isHotkeyRegistered,
 			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
 			version: app.getVersion(),
-			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE },
+			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE, prompt: PROMPT_FILE },
 			workspaceDefault: WORKSPACE_DIR,
 			home: homedir(),
 		},
@@ -285,9 +310,59 @@ async function sendMemories() {
 			file,
 			name: field('name') === '' ? name.replace(/\.md$/, '') : field('name'),
 			description: field('description'),
+			// The frontmatter nests it under `metadata:`, so it is just another line to find.
+			type: field('type'),
 		})
 	}
 	sendSettings({ event: { type: 'memories', items } })
+}
+
+/** The instructions Bol appends to Claude Code's prompt, and the default to compare them against. */
+async function sendPrompts() {
+	const prompts = await readPrompts()
+	sendSettings({ event: { type: 'prompts', ...prompts } })
+}
+
+function sendSkills() {
+	sendSettings({ event: { type: 'skills', skills } })
+}
+
+/** The file and what the brain makes of it, together: a row is only honest with both halves. */
+async function sendMcp() {
+	const read = await mcp.entries()
+	sendSettings({
+		event: {
+			type: 'mcp',
+			entries: read.entries,
+			servers: mcpServers,
+			problems: mcpProblems,
+			signingIn: [...signingIn],
+			error: mcpError ?? read.error ?? null,
+		},
+	})
+}
+
+/** Runs a change to mcp.json, keeps the problem if there was one, and redraws either way. */
+function changeMcp({ run }: { run: () => Promise<string | null> }) {
+	void run().then((problem) => {
+		mcpError = problem
+		// The brain is watching the file, so it reconnects on its own; ask it where that got to.
+		if (problem == null) brain?.send({ command: { type: 'mcpStatus' } })
+		void sendMcp()
+	})
+}
+
+/** Checks everything Bol leans on. One run at a time: the probes cost a round trip each. */
+function runHealth() {
+	if (isCheckingHealth) return
+	isCheckingHealth = true
+	sendSettings({ event: { type: 'health', items: health, isChecking: true, checkedAt: healthCheckedAt } })
+	void checkHealth().then((items) => {
+		health = items
+		isCheckingHealth = false
+		healthCheckedAt = new Date().toISOString()
+		sendSettings({ event: { type: 'health', items, isChecking: false, checkedAt: healthCheckedAt } })
+	})
 }
 
 /** Saves a change and does whatever it implies: a new shortcut, a different dictation key, a new brain. */
@@ -303,14 +378,11 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 	) {
 		dictation?.restart()
 	}
-	// The brain reads effort, screen access and its folder from its environment, so those need a new one.
-	if (
-		(change.effort != null && change.effort !== before.effort) ||
-		(change.isScreenEnabled !== undefined && change.isScreenEnabled !== before.isScreenEnabled) ||
-		(change.workspaceDir !== undefined && change.workspaceDir !== before.workspaceDir)
-	) {
-		restartBrain()
-	}
+	// Everything the brain reads from its environment needs a new brain to take effect.
+	const isBrainSetting = (['effort', 'model', 'isChromeEnabled', 'isScreenEnabled', 'workspaceDir'] as const).some(
+		(key) => change[key] !== undefined && change[key] !== before[key],
+	)
+	if (isBrainSetting) restartBrain()
 	sendConfig()
 	sendSettingsConfig()
 	void refreshTrayMenu()
@@ -464,8 +536,41 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 			})
 			break
 		}
+		case 'skills':
+			skills = Array.isArray(event['skills'])
+				? (event['skills'] as SkillItem[]).filter((skill) => typeof skill?.name === 'string')
+				: []
+			sendSkills()
+			break
+		case 'mcpStatus':
+			mcpServers = Array.isArray(event['servers']) ? (event['servers'] as McpServerStatus[]) : []
+			mcpProblems = Array.isArray(event['problems'])
+				? (event['problems'] as { name: string; error: string }[])
+				: []
+			// A server that has come back no longer needs the sign-in spinner.
+			for (const server of mcpServers) if (server.status === 'connected') signingIn.delete(server.name)
+			void sendMcp()
+			break
+		case 'mcpSignIn': {
+			const name = String(event['name'])
+			const url = typeof event['url'] === 'string' ? event['url'] : null
+			if (url == null) {
+				signingIn.delete(name)
+				mcpError = `Couldn't open the sign-in page for ${name}${event['error'] == null ? '' : `: ${event['error']}`}`
+			} else {
+				// The brain opens the page itself; the host only has to say that it is waiting.
+				signingIn.add(name)
+				mcpError = null
+			}
+			void sendMcp()
+			break
+		}
+		case 'mcpSignInDone':
+			signingIn.delete(String(event['name']))
+			void sendMcp()
+			break
 		default:
-			break // log, mcpStatus, skills, task… nothing the bar shows yet
+			break // log, task… nothing the bar shows yet
 	}
 }
 
@@ -688,6 +793,10 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			if (!input.file.startsWith(MEMORY_DIR)) break
 			void rm(input.file, { force: true }).then(() => sendMemories())
 			break
+		case 'openMemory':
+			if (!input.file.startsWith(MEMORY_DIR)) break
+			void shell.openPath(input.file)
+			break
 		case 'copy':
 			clipboard.writeText(input.text)
 			break
@@ -700,7 +809,14 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			else if (input.what === 'sound') void shell.openExternal('ms-settings:sound')
 			else
 				void shell.openPath(
-					{ log: LOG_FILE, mcp: MCP_FILE, memory: MEMORY_DIR, config: CONFIG_FILE, folder: BOL_DIR }[
+					{
+						log: LOG_FILE,
+						mcp: MCP_FILE,
+						memory: MEMORY_DIR,
+						config: CONFIG_FILE,
+						folder: BOL_DIR,
+						prompt: PROMPT_FILE,
+					}[
 						input.what
 					],
 				)
@@ -725,6 +841,42 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'talk':
 			void openBar()
+			break
+		case 'prompts':
+			void sendPrompts()
+			break
+		case 'applyPrompt':
+			void writePrompt({ text: input.text }).then(() => {
+				void sendPrompts()
+				// The prompt is read when a session starts, so the brain has to come back for it.
+				restartBrain()
+				sendSettings({ event: { type: 'saved' } })
+			})
+			break
+		case 'skills':
+			sendSkills()
+			break
+		case 'mcp':
+			mcpError = null
+			brain?.send({ command: { type: 'mcpStatus' } })
+			void sendMcp()
+			break
+		case 'mcpEnabled':
+			changeMcp({ run: () => mcp.setEnabled({ name: input.name, isEnabled: input.isEnabled }) })
+			break
+		case 'mcpRemove':
+			changeMcp({ run: () => mcp.remove({ name: input.name }) })
+			break
+		case 'mcpAdd':
+			changeMcp({ run: () => mcp.add({ json: input.json }) })
+			break
+		case 'mcpSignIn':
+			signingIn.add(input.name)
+			brain?.send({ command: { type: 'mcpSignIn', name: input.name } })
+			void sendMcp()
+			break
+		case 'health':
+			runHealth()
 			break
 		default:
 			break

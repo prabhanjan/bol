@@ -3,7 +3,16 @@
 // (src/swift/settings/). Every control saves as you change it — there is no Save button to forget.
 
 import type { Config } from '../main/config'
-import type { DictationRecord, MemoryItem, SettingsEvent, SettingsInput } from '../main/ipc'
+import type {
+	DictationRecord,
+	McpServerStatus,
+	MemoryItem,
+	SettingsEvent,
+	SettingsInput,
+	SkillItem,
+} from '../main/ipc'
+import type { HealthItem } from '../main/health'
+import type { McpEntry } from '../main/mcp-config'
 
 declare global {
 	interface Window {
@@ -192,10 +201,20 @@ function drawMemories() {
 	for (const memory of shown) {
 		const item = element({ tag: 'div', className: 'item' })
 		const body = element({ tag: 'div', className: 'body' })
+		const title = element({ tag: 'div', className: 'title' })
+		title.append(element({ tag: 'b', text: memory.name }))
+		if (memory.type !== '') title.append(element({ tag: 'span', className: 'badge', text: memory.type }))
 		body.append(
-			element({ tag: 'b', text: memory.name }),
-			element({ tag: 'span', text: memory.description === '' ? memory.file : memory.description }),
+			title,
+			element({
+				tag: 'span',
+				text: memory.description === '' ? shortPath({ path: memory.file }) : memory.description,
+			}),
 		)
+		const open = element({ tag: 'button', className: 'icon' })
+		open.title = 'Open the file'
+		open.append(icon({ name: 'external' }))
+		open.addEventListener('click', () => send({ input: { type: 'openMemory', file: memory.file } }))
 		const forget = element({ tag: 'button', className: 'btn', text: armed === memory.file ? 'Sure?' : 'Forget' })
 		forget.addEventListener('click', () => {
 			if (armed === memory.file) {
@@ -211,8 +230,289 @@ function drawMemories() {
 				drawMemories()
 			}, 3_000)
 		})
-		item.append(body, forget)
+		const controls = element({ tag: 'div', className: 'controls' })
+		controls.append(open, forget)
+		item.append(body, controls)
 		list.append(item)
+	}
+}
+
+// Health ─────────────────────────────────────────────────────────────────────
+
+const HEALTH_ICONS: Record<HealthItem['id'], string> = {
+	claudeCode: 'terminal',
+	claudeAccount: 'person',
+	speechToText: 'mic',
+	planUsage: 'chart',
+}
+
+let healthCheckedAt: number | null = null
+
+function drawChecked() {
+	if (healthCheckedAt == null) return
+	const seconds = Math.round((Date.now() - healthCheckedAt) / 1_000)
+	$('health-checked').textContent = seconds < 45 ? 'Checked just now' : `Checked ${Math.round(seconds / 60)}m ago`
+}
+
+function drawHealth({ event }: { event: Extract<SettingsEvent, { type: 'health' }> }) {
+	healthCheckedAt = event.checkedAt == null ? null : Date.parse(event.checkedAt)
+	drawChecked()
+	if (event.isChecking) $('health-checked').textContent = 'Checking…'
+	const card = $('health')
+	card.textContent = ''
+	if (event.items.length === 0) {
+		card.append(emptyNote({ text: event.isChecking ? 'Checking…' : 'Not checked yet' }))
+		$('health-note').textContent = ''
+		return
+	}
+	for (const item of event.items) {
+		const row = element({ tag: 'div', className: 'row' })
+		const label = element({ tag: 'div', className: 'label' })
+		const name = element({ tag: 'div' })
+		name.append(element({ tag: 'b', text: item.title }))
+		label.append(icon({ name: HEALTH_ICONS[item.id] }), name)
+		const control = element({ tag: 'div', className: 'control' })
+		// A problem in something Bol cannot work without is red; the rest only warns.
+		const tone = item.isOk === true ? '' : item.isEssential ? ' bad' : ' warn'
+		control.append(element({ tag: 'span', className: `dot${tone}`, text: item.text }))
+		row.append(label, control)
+		card.append(row)
+	}
+	const listening = event.items.find((item) => item.id === 'speechToText')
+	$('health-note').textContent =
+		listening?.isOk === false
+			? "Listening uses the speech-to-text behind Claude Code's /voice, which isn't a public Anthropic API and can change without notice."
+			: ''
+}
+
+// Instructions ────────────────────────────────────────────────────────────────
+
+let prompts: { defaultText: string; customText: string | null } | null = null
+/** Filled once, when the instructions first arrive: a redraw must never take over what is being typed. */
+let isPromptLoaded = false
+
+/** What the brain is running right now. */
+function appliedPrompt(): string {
+	return prompts?.customText ?? prompts?.defaultText ?? ''
+}
+
+function drawPromptState() {
+	const text = $<HTMLTextAreaElement>('prompt').value
+	const trimmed = text.trim()
+	const isDirty = isPromptLoaded && trimmed !== appliedPrompt()
+	const isDefault = trimmed === (prompts?.defaultText ?? '')
+	$('prompt-count').textContent = `${text.length} characters`
+	$<HTMLButtonElement>('prompt-reset').disabled = isDefault
+	$<HTMLButtonElement>('prompt-discard').disabled = !isDirty
+	$<HTMLButtonElement>('prompt-apply').disabled = !isDirty
+	const badge = $('prompt-badge')
+	badge.textContent = isDirty ? 'Unsaved changes' : prompts?.customText == null ? 'Default' : 'Customized'
+	badge.className = isDirty ? 'dot warn' : prompts?.customText == null ? 'dot idle' : 'dot'
+}
+
+function drawPrompts({ event }: { event: Extract<SettingsEvent, { type: 'prompts' }> }) {
+	prompts = { defaultText: event.defaultText, customText: event.customText }
+	const field = $<HTMLTextAreaElement>('prompt')
+	// Applying rewrites the file, so the editor follows it back to whatever was saved.
+	if (!isPromptLoaded || field.value.trim() === appliedPrompt() || field.value.trim() === '') {
+		field.value = appliedPrompt()
+		isPromptLoaded = true
+	}
+	drawPromptState()
+}
+
+// MCP servers ─────────────────────────────────────────────────────────────────
+
+type McpState = {
+	entries: McpEntry[]
+	servers: McpServerStatus[]
+	problems: { name: string; error: string }[]
+	signingIn: string[]
+	error: string | null
+}
+
+let mcp: McpState = { entries: [], servers: [], problems: [], signingIn: [], error: null }
+/** The server whose Remove button is armed: a second click deletes it from mcp.json. */
+let armedServer: string | null = null
+
+function mcpDetail({ status, name, isSigningIn }: { status?: McpServerStatus; name: string; isSigningIn: boolean }) {
+	if (status == null) return { text: 'Not loaded yet', tone: '' }
+	switch (status.status) {
+		case 'connected':
+			return { text: status.tools == null ? 'Connected' : `Connected · ${status.tools} tools`, tone: '' }
+		case 'needs-auth':
+			return {
+				text: isSigningIn
+					? 'Waiting for you to finish signing in, in your browser…'
+					: `Needs sign-in. You can also say “sign me in to ${name}”`,
+				tone: ' warn',
+			}
+		case 'failed':
+			return { text: `Failed: ${status.error ?? "couldn't connect"}`, tone: ' bad' }
+		case 'pending':
+			return { text: 'Connecting…', tone: '' }
+		default:
+			return { text: status.status, tone: '' }
+	}
+}
+
+function serverRow({
+	name,
+	kind,
+	summary,
+	status,
+	problem,
+	isEnabled,
+	isMine,
+}: {
+	name: string
+	kind: string | null
+	summary: string
+	status?: McpServerStatus
+	problem?: string
+	isEnabled: boolean
+	isMine: boolean
+}): HTMLElement {
+	const item = element({ tag: 'div', className: 'item' })
+	const isSigningIn = mcp.signingIn.includes(name)
+	const detail =
+		problem != null ? { text: `Not loaded: ${problem}`, tone: ' warn' } : mcpDetail({ status, name, isSigningIn })
+	const dotTone = !isEnabled
+		? ' idle'
+		: problem != null
+			? ' warn'
+			: status == null || status.status === 'pending'
+				? ' pending'
+				: detail.tone
+	const dot = element({ tag: 'span', className: `dot${dotTone}` })
+	const body = element({ tag: 'div', className: 'body' })
+	const title = element({ tag: 'div', className: 'title' })
+	title.append(element({ tag: 'b', text: name }))
+	if (kind != null) title.append(element({ tag: 'span', className: 'badge', text: kind }))
+	body.append(title)
+	if (summary !== '') body.append(element({ tag: 'span', className: 'mono', text: summary }))
+	body.append(
+		element({
+			tag: 'span',
+			className: `detail${isEnabled ? detail.tone : ''}`,
+			text: isEnabled ? detail.text : 'Off',
+		}),
+	)
+	const controls = element({ tag: 'div', className: 'controls' })
+	if (isEnabled && status?.status === 'needs-auth') {
+		const signIn = element({
+			tag: 'button',
+			className: 'btn primary',
+			text: isSigningIn ? 'Open Again' : 'Sign In',
+		})
+		signIn.addEventListener('click', () => send({ input: { type: 'mcpSignIn', name } }))
+		controls.append(signIn)
+	}
+	if (isMine) {
+		const toggle = element({ tag: 'label', className: 'switch' })
+		const box = element({ tag: 'input' })
+		box.type = 'checkbox'
+		box.checked = isEnabled
+		box.addEventListener('change', () => send({ input: { type: 'mcpEnabled', name, isEnabled: box.checked } }))
+		toggle.append(box, element({ tag: 'span' }))
+		const remove = element({ tag: 'button', className: 'btn', text: armedServer === name ? 'Sure?' : 'Remove' })
+		remove.addEventListener('click', () => {
+			if (armedServer === name) {
+				armedServer = null
+				send({ input: { type: 'mcpRemove', name } })
+				return
+			}
+			armedServer = name
+			drawMcp()
+			setTimeout(() => {
+				if (armedServer !== name) return
+				armedServer = null
+				drawMcp()
+			}, 3_000)
+		})
+		controls.append(toggle, remove)
+	}
+	item.append(dot, body, controls)
+	return item
+}
+
+function drawMcp() {
+	const list = $('mcp')
+	list.textContent = ''
+	const mine = new Set(mcp.entries.map((entry) => entry.name))
+	// Servers the brain reports that aren't in mcp.json: Claude Code's own and claude.ai connectors.
+	const others = mcp.servers.filter((server) => !mine.has(server.name) && server.source !== 'dynamic')
+	for (const entry of mcp.entries) {
+		list.append(
+			serverRow({
+				name: entry.name,
+				kind: entry.kind,
+				summary: entry.summary,
+				status: entry.isEnabled ? mcp.servers.find((server) => server.name === entry.name) : undefined,
+				problem: mcp.problems.find((problem) => problem.name === entry.name)?.error,
+				isEnabled: entry.isEnabled,
+				isMine: true,
+			}),
+		)
+	}
+	for (const server of others) {
+		list.append(
+			serverRow({
+				name: server.name,
+				kind: null,
+				summary: server.source == null ? 'From Claude Code' : `From ${server.source}`,
+				status: server,
+				isEnabled: true,
+				isMine: false,
+			}),
+		)
+	}
+	if (mcp.entries.length === 0 && others.length === 0) {
+		list.append(
+			emptyNote({ text: "No servers yet. Paste a config from Claude Desktop, Cursor or a server's README." }),
+		)
+	}
+	const fileProblem = mcp.problems.find((problem) => problem.name === 'mcp.json')?.error
+	const warning = mcp.error ?? (fileProblem == null ? null : `mcp.json ${fileProblem}`)
+	if (warning != null) list.append(element({ tag: 'div', className: 'warning', text: warning }))
+}
+
+// Skills ──────────────────────────────────────────────────────────────────────
+
+let skills: SkillItem[] = []
+let isShowingAllSkills = false
+/** How many skills a card shows before it offers the rest. */
+const SKILLS_SHOWN = 6
+
+function drawSkills() {
+	const card = $('skills')
+	card.textContent = ''
+	if (skills.length === 0) {
+		card.append(emptyNote({ text: "No skills found yet. They're listed once Bol has started." }))
+		return
+	}
+	const sorted = [...skills].sort((a, b) => a.name.localeCompare(b.name))
+	for (const skill of isShowingAllSkills ? sorted : sorted.slice(0, SKILLS_SHOWN)) {
+		const item = element({ tag: 'div', className: 'item' })
+		const body = element({ tag: 'div', className: 'body' })
+		body.append(element({ tag: 'b', text: skill.name }))
+		if (skill.description !== '') body.append(element({ tag: 'span', text: skill.description }))
+		item.append(icon({ name: 'wand' }), body)
+		card.append(item)
+	}
+	if (sorted.length > SKILLS_SHOWN) {
+		const more = element({ tag: 'div', className: 'actions' })
+		const button = element({
+			tag: 'button',
+			className: 'btn',
+			text: isShowingAllSkills ? 'Show fewer' : `Show all ${sorted.length}`,
+		})
+		button.addEventListener('click', () => {
+			isShowingAllSkills = !isShowingAllSkills
+			drawSkills()
+		})
+		more.append(button)
+		card.append(more)
 	}
 }
 
@@ -266,14 +566,17 @@ window.bolSettings.onEvent((event) => {
 			home = event.home
 			$('workspace-path').textContent = shortPath({ path: event.config.workspaceDir ?? event.workspaceDefault })
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
-			const key = $<HTMLSelectElement>('dictation-key')
-			key.textContent = ''
-			for (const available of event.dictationKeys) {
-				const option = element({ tag: 'option', text: available.title })
-				option.value = available.id
-				key.append(option)
+			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
+			for (const id of ['dictation-key', 'dictation-key-2']) {
+				const key = $<HTMLSelectElement>(id)
+				key.textContent = ''
+				for (const available of event.dictationKeys) {
+					const option = element({ tag: 'option', text: available.title })
+					option.value = available.id
+					key.append(option)
+				}
+				key.value = event.config.dictationKey
 			}
-			key.value = event.config.dictationKey
 			$<HTMLInputElement>('dictation-hold').value = String(event.config.dictationMinimumHoldMs)
 			$('dictation-hold-value').textContent = `${event.config.dictationMinimumHoldMs}ms`
 			$<HTMLSelectElement>('dictation-delivery').value = event.config.dictationDelivery
@@ -315,6 +618,25 @@ window.bolSettings.onEvent((event) => {
 			memories = event.items
 			armed = null
 			drawMemories()
+			break
+		case 'prompts':
+			drawPrompts({ event })
+			break
+		case 'skills':
+			skills = event.skills
+			drawSkills()
+			break
+		case 'mcp':
+			mcp = event
+			armedServer = null
+			drawMcp()
+			break
+		case 'health':
+			drawHealth({ event })
+			break
+		case 'saved':
+			$('saved').classList.add('is-shown')
+			setTimeout(() => $('saved').classList.remove('is-shown'), 1_400)
 			break
 		default:
 			break
@@ -400,8 +722,51 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('#files button
 	button.addEventListener('click', () => send({ input: { type: 'open', what } }))
 }
 
+
+// Instructions, MCP and skills ───────────────────────────────────────────────
+
+const promptField = $<HTMLTextAreaElement>('prompt')
+promptField.addEventListener('input', drawPromptState)
+$<HTMLButtonElement>('prompt-reset').addEventListener('click', () => {
+	promptField.value = prompts?.defaultText ?? ''
+	drawPromptState()
+})
+$<HTMLButtonElement>('prompt-discard').addEventListener('click', () => {
+	promptField.value = appliedPrompt()
+	drawPromptState()
+})
+$<HTMLButtonElement>('prompt-apply').addEventListener('click', () =>
+	send({ input: { type: 'applyPrompt', text: promptField.value } }),
+)
+
+$<HTMLButtonElement>('refresh-mcp').addEventListener('click', () => send({ input: { type: 'mcp' } }))
+$<HTMLButtonElement>('open-mcp-file').addEventListener('click', () => send({ input: { type: 'open', what: 'mcp' } }))
+$<HTMLButtonElement>('mcp-add').addEventListener('click', () => $('mcp-paste').classList.add('is-shown'))
+$<HTMLButtonElement>('mcp-cancel').addEventListener('click', () => {
+	$('mcp-paste').classList.remove('is-shown')
+	$<HTMLTextAreaElement>('mcp-json').value = ''
+})
+$<HTMLButtonElement>('mcp-save').addEventListener('click', () => {
+	const field = $<HTMLTextAreaElement>('mcp-json')
+	if (field.value.trim() === '') return
+	send({ input: { type: 'mcpAdd', json: field.value } })
+	field.value = ''
+	$('mcp-paste').classList.remove('is-shown')
+})
+
+$<HTMLButtonElement>('refresh-health').addEventListener('click', () => send({ input: { type: 'health' } }))
+
+// The Shortcuts pane shows the dictation key too, so both pickers answer to the same change.
+$<HTMLSelectElement>('dictation-key-2').addEventListener('change', (e) =>
+	save({ change: { dictationKey: (e.target as HTMLSelectElement).value } }),
+)
+
 speechSynthesis.addEventListener('voiceschanged', fillVoices)
-setInterval(drawUpdated, CLOCK_MS)
+setInterval(() => {
+	drawUpdated()
+	drawChecked()
+}, CLOCK_MS)
 setInterval(() => send({ input: { type: 'plan' } }), USAGE_REFRESH_MS)
 send({ input: { type: 'ready' } })
-send({ input: { type: 'plan' } })
+// The Assistant pane is the one that opens, so everything on it is asked for at once.
+for (const type of ['plan', 'prompts', 'skills', 'mcp', 'health'] as const) send({ input: { type } })
