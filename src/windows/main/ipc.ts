@@ -50,10 +50,23 @@ export type PillEvent =
 
 export const PILL_CHANNEL = 'bol:pill'
 
-// Settings ────────────────────────────────────────────────────────────────────
+// Settings ─────────────────────────────────────────────────────────────────────
 
 /** One subscription limit, as Claude reports it. */
-export type PlanLimit = { title: string; percent: number; resetsIn: string; severity: string }
+export type PlanLimit = {
+	title: string
+	percent: number
+	resetsIn: string
+	severity: string
+	/** The window a request would be charged to right now. */
+	isActive?: boolean
+}
+
+/** One line of ~/.bol/dictation.jsonl, newest first. */
+export type DictationRecord = { at: string; text: string }
+
+/** A memory the brain has written under ~/.bol/memory. */
+export type MemoryItem = { file: string; name: string; description: string }
 
 export type SettingsEvent =
 	| {
@@ -61,18 +74,35 @@ export type SettingsEvent =
 			config: Config
 			/** The keys that can be held to dictate, for the picker. */
 			dictationKeys: { id: string; title: string }[]
-			claude: { path: string | null; plan: string | null }
+			claude: { path: string | null; plan: string | null; version: string | null }
 			isHotkeyRegistered: boolean
+			isLaunchAtLogin: boolean
+			/** Bol's own version, for the sidebar footer. */
+			version: string
+			/** Where things live, shown in General and opened from there. */
+			files: { config: string; memory: string; log: string; mcp: string }
+			workspaceDefault: string
+			/** Your home folder, so Settings can write the short `~\...` form of a path. */
+			home: string
 	  }
-	| { type: 'plan'; limits: PlanLimit[] | null; error?: string }
+	| { type: 'plan'; limits: PlanLimit[] | null; error?: string; isLoading?: boolean }
+	| { type: 'brain'; state: 'ready' | 'restarting' }
+	| { type: 'dictations'; records: DictationRecord[] }
+	| { type: 'memories'; items: MemoryItem[] }
 	| { type: 'saved' }
 
 export type SettingsInput =
 	| { type: 'ready' }
 	| { type: 'save'; config: Partial<Config> }
 	| { type: 'plan' }
-	| { type: 'open'; what: 'folder' | 'log' | 'mcp' }
+	| { type: 'dictations' }
+	| { type: 'memories' }
+	| { type: 'clearDictations' }
+	| { type: 'forgetMemory'; file: string }
+	| { type: 'copy'; text: string }
+	| { type: 'open'; what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' }
 	| { type: 'pickWorkspace' }
+	| { type: 'launchAtLogin'; isOn: boolean }
 	| { type: 'brain'; action: 'restart' | 'reset' }
 	| { type: 'talk' }
 

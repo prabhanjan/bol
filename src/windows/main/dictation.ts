@@ -15,11 +15,9 @@ import type { Control } from './control'
 import { HERE } from './here'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
-import { BOL_DIR } from './paths'
+import { DICTATION_FILE } from './paths'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 
-/** One line per dictation, so a paste that goes astray is still recoverable. */
-const HISTORY_FILE = join(BOL_DIR, 'dictation.jsonl')
 /** Let the held key come back up before sending Ctrl+V, or the paste inherits it. */
 const SETTLE_MS = 140
 /** How long to wait for the recognizer's last words after the key is released. */
@@ -199,7 +197,9 @@ export class Dictation {
 		try {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
 			await this.deliver({ text })
-			void appendFile(HISTORY_FILE, JSON.stringify({ at: new Date().toISOString(), text }) + '\n').catch(() => {})
+			void appendFile(DICTATION_FILE, JSON.stringify({ at: new Date().toISOString(), text }) + '\n').catch(
+				() => {},
+			)
 			log({ msg: `dictated: ${text}` })
 			this.options.onPhase({ phase: 'idle', text })
 		} catch (e) {

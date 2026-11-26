@@ -111,6 +111,26 @@ export async function accessToken({ isUserAction = false }: { isUserAction?: boo
 	return validToken({ marginMs: 0 })
 }
 
+/** Claude Code's version, asked once. Null when it is not installed or did not answer. */
+let version: string | null | undefined
+export async function claudeVersion(): Promise<string | null> {
+	if (version !== undefined) return version
+	version = await new Promise<string | null>((resolve) => {
+		if (claudeExecutable == null) return resolve(null)
+		const child = spawn(claudeExecutable, ['--version'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+		let out = ''
+		const timer = setTimeout(() => child.kill(), 10_000)
+		child.stdout.on('data', (chunk) => (out += String(chunk)))
+		const done = () => {
+			clearTimeout(timer)
+			resolve(/\d+\.\d+\.\d+/.exec(out)?.[0] ?? null)
+		}
+		child.on('exit', done)
+		child.on('error', done)
+	})
+	return version
+}
+
 /** The signed-in account, or null when there is no stored login. */
 export async function account(): Promise<Account | null> {
 	const found = await credentials()

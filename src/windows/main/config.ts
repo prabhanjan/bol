@@ -11,6 +11,10 @@ export const Config = z.object({
 	hotkey: z.string().default('Control+Alt+J'),
 	/** Never below medium, as on the Mac. */
 	effort: z.enum(['medium', 'high', 'xhigh', 'max']).default('medium'),
+	/** The model the brain runs. The Mac offers the same two. */
+	model: z.enum(['claude-opus-5-5', 'claude-fable-5-2']).default('claude-opus-5-5'),
+	/** Let Claude use your real Chrome, with the logins already in it. */
+	isChromeEnabled: z.boolean().default(true),
 	/** Screen access and computer control: the brain only offers those tools when this is on. */
 	isScreenEnabled: z.boolean().default(true),
 	/** Read replies out loud with a Windows (SAPI) voice. */

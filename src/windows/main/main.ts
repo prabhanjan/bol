@@ -5,12 +5,26 @@
 // and speech out happen in the window, which has the microphone and the system voices; the network, the
 // brain and the hotkey live here.
 
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
+import {
+	app,
+	BrowserWindow,
+	clipboard,
+	dialog,
+	globalShortcut,
+	ipcMain,
+	Menu,
+	nativeImage,
+	screen,
+	shell,
+	Tray,
+} from 'electron'
 import { mkdirSync } from 'node:fs'
+import { readdir, readFile, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
 import { HERE, ROOT } from './here'
-import { accessToken, account, claudeExecutable, forgetCachedLogin } from './claude-auth'
+import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { readConfig, writeConfig, type Config } from './config'
 import { Control, type ControlAction } from './control'
 import { Dictation } from './dictation'
@@ -28,7 +42,7 @@ import {
 } from './ipc'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
-import { BOL_DIR, LOG_FILE, MCP_FILE, WORKSPACE_DIR } from './paths'
+import { BOL_DIR, CONFIG_FILE, DICTATION_FILE, LOG_FILE, MCP_FILE, MEMORY_DIR, WORKSPACE_DIR } from './paths'
 import { planUsage } from './plan-usage'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 
@@ -48,6 +62,10 @@ let settings: BrowserWindow | null = null
 let tray: Tray | null = null
 let isHotkeyRegistered = false
 let brain: Brain | null = null
+/** What the Assistant pane's Engine badge says. The brain reports `ready` once it is up. */
+let brainState: 'ready' | 'restarting' = 'restarting'
+/** Claude Code's version, asked once in the background and shown in Settings. */
+let claudeCodeVersion: string | null = null
 const control = new Control()
 let dictation: Dictation | null = null
 let signedInPlan: string | null = null
@@ -187,10 +205,10 @@ function openSettings() {
 		return
 	}
 	const panel = new BrowserWindow({
-		width: 680,
-		height: 820,
-		minWidth: 560,
-		minHeight: 480,
+		width: 900,
+		height: 680,
+		minWidth: 740,
+		minHeight: 540,
 		title: 'Bol Settings',
 		show: false,
 		autoHideMenuBar: true,
@@ -211,10 +229,65 @@ function sendSettingsConfig() {
 			type: 'config',
 			config,
 			dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
-			claude: { path: claudeExecutable, plan: signedInPlan },
+			claude: { path: claudeExecutable, plan: signedInPlan, version: claudeCodeVersion },
 			isHotkeyRegistered,
+			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
+			version: app.getVersion(),
+			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE },
+			workspaceDefault: WORKSPACE_DIR,
+			home: homedir(),
 		},
 	})
+	sendSettings({ event: { type: 'brain', state: brainState } })
+}
+
+/** The week's dictations, newest first. A short file read beats keeping them in memory. */
+async function sendDictations() {
+	let lines: string[] = []
+	try {
+		lines = (await readFile(DICTATION_FILE, 'utf8')).split('\n').filter((line) => line.trim() !== '')
+	} catch {
+		lines = []
+	}
+	const records = lines
+		.slice(-40)
+		.reverse()
+		.flatMap((line) => {
+			try {
+				const parsed = JSON.parse(line)
+				return typeof parsed?.text === 'string' ? [{ at: String(parsed.at ?? ''), text: parsed.text }] : []
+			} catch {
+				return []
+			}
+		})
+	sendSettings({ event: { type: 'dictations', records } })
+}
+
+/** What the brain has chosen to remember: one Markdown file each, with name and description up top. */
+async function sendMemories() {
+	let names: string[] = []
+	try {
+		names = (await readdir(MEMORY_DIR)).filter((name) => name.endsWith('.md') && name !== 'MEMORY.md')
+	} catch {
+		names = []
+	}
+	const items = []
+	for (const name of names.sort()) {
+		const file = join(MEMORY_DIR, name)
+		let text = ''
+		try {
+			text = await readFile(file, 'utf8')
+		} catch {
+			continue
+		}
+		const field = (key: string) => new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(text)?.[1]?.trim() ?? ''
+		items.push({
+			file,
+			name: field('name') === '' ? name.replace(/\.md$/, '') : field('name'),
+			description: field('description'),
+		})
+	}
+	sendSettings({ event: { type: 'memories', items } })
 }
 
 /** Saves a change and does whatever it implies: a new shortcut, a different dictation key, a new brain. */
@@ -236,7 +309,7 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 		(change.isScreenEnabled !== undefined && change.isScreenEnabled !== before.isScreenEnabled) ||
 		(change.workspaceDir !== undefined && change.workspaceDir !== before.workspaceDir)
 	) {
-		brain?.restart()
+		restartBrain()
 	}
 	sendConfig()
 	sendSettingsConfig()
@@ -356,6 +429,8 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 	switch (event.type) {
 		case 'ready':
 			log({ msg: 'brain: ready' })
+			brainState = 'ready'
+			sendSettings({ event: { type: 'brain', state: brainState } })
 			break
 		case 'tool':
 			send({ event: { type: 'activity', text: toolSummary({ event }) } })
@@ -423,6 +498,13 @@ function startDictation() {
 	dictation.start()
 }
 
+/** Restarts the brain and keeps the Engine badge honest while it comes back. */
+function restartBrain() {
+	brainState = 'restarting'
+	sendSettings({ event: { type: 'brain', state: brainState } })
+	brain?.restart()
+}
+
 function startBrain() {
 	brain = new Brain({
 		root: ROOT,
@@ -431,6 +513,8 @@ function startBrain() {
 		onEvent: (event) => handleBrainEvent({ event }),
 		onDown: ({ message }) => {
 			send({ event: { type: 'error', message } })
+			brainState = 'restarting'
+			sendSettings({ event: { type: 'brain', state: brainState } })
 			setTimeout(() => brain?.restart(), RESTART_DELAY_MS)
 		},
 	})
@@ -576,15 +660,50 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 	switch (input.type) {
 		case 'ready':
 			sendSettingsConfig()
+			// The version comes from running `claude --version`, so it arrives a moment later.
+			void claudeVersion().then((found) => {
+				if (found === claudeCodeVersion) return
+				claudeCodeVersion = found
+				sendSettingsConfig()
+			})
 			break
 		case 'save':
 			applyConfig({ change: input.config })
 			break
 		case 'plan':
+			sendSettings({ event: { type: 'plan', limits: null, isLoading: true } })
 			void planUsage().then((result) => sendSettings({ event: { type: 'plan', ...result } }))
 			break
+		case 'dictations':
+			void sendDictations()
+			break
+		case 'memories':
+			void sendMemories()
+			break
+		case 'clearDictations':
+			void rm(DICTATION_FILE, { force: true }).then(() => sendDictations())
+			break
+		case 'forgetMemory':
+			// Only ever a file Settings was given, and only inside the memory folder.
+			if (!input.file.startsWith(MEMORY_DIR)) break
+			void rm(input.file, { force: true }).then(() => sendMemories())
+			break
+		case 'copy':
+			clipboard.writeText(input.text)
+			break
+		case 'launchAtLogin':
+			app.setLoginItemSettings({ openAtLogin: input.isOn })
+			sendSettingsConfig()
+			break
 		case 'open':
-			void shell.openPath(input.what === 'log' ? LOG_FILE : input.what === 'mcp' ? MCP_FILE : BOL_DIR)
+			if (input.what === 'usage') void shell.openExternal('https://claude.ai/settings/usage')
+			else if (input.what === 'sound') void shell.openExternal('ms-settings:sound')
+			else
+				void shell.openPath(
+					{ log: LOG_FILE, mcp: MCP_FILE, memory: MEMORY_DIR, config: CONFIG_FILE, folder: BOL_DIR }[
+						input.what
+					],
+				)
 			break
 		case 'pickWorkspace': {
 			if (settings == null) break
@@ -601,7 +720,7 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		}
 		case 'brain':
-			if (input.action === 'restart') brain?.restart()
+			if (input.action === 'restart') restartBrain()
 			else brain?.send({ command: { type: 'reset' } })
 			break
 		case 'talk':

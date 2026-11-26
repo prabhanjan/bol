@@ -78,6 +78,8 @@ export class Brain {
 				...(claudeExecutable == null ? {} : { BOL_CLAUDE_PATH: claudeExecutable }),
 				BOL_CWD: config.workspaceDir ?? WORKSPACE_DIR,
 				BOL_EFFORT: config.effort,
+				BOL_MODEL: config.model,
+				BOL_CHROME: config.isChromeEnabled ? '1' : '0',
 				BOL_SCREEN: config.isScreenEnabled ? 'auto' : 'off',
 			},
 		}) as ChildProcessWithoutNullStreams

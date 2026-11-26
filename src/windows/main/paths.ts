@@ -9,6 +9,10 @@ export const LOG_FILE = join(BOL_DIR, 'bol-windows.log')
 /** The host's own settings. The brain's state (threads, memory, tasks) sits next to it, written by the brain. */
 export const CONFIG_FILE = join(BOL_DIR, 'windows.json')
 export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
+/** What the brain remembers between conversations: one Markdown file per memory, plus its index. */
+export const MEMORY_DIR = join(BOL_DIR, 'memory')
+/** One line per dictation, so a paste that goes astray is still recoverable. */
+export const DICTATION_FILE = join(BOL_DIR, 'dictation.jsonl')
 /** The user's own MCP servers, written by the brain and editable by hand (src/typescript/mcp-config.ts). */
 export const MCP_FILE = join(BOL_DIR, 'mcp.json')
 /**

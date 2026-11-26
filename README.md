@@ -41,7 +41,9 @@ bun run windows                 # build and start it
 ```
 
 Hold **Right Ctrl** anywhere to dictate: speak, let go, and the words are typed where you were. Dictation
-never calls the model, so it costs nothing against your Claude plan. The tray icon opens Settings.
+never calls the model, so it costs nothing against your Claude plan. The tray icon opens Settings, which
+has the Mac app's panes: Assistant (engine, plan usage, model, effort, access), Voice, Listening,
+Dictation, Memory and General.
 
 Needs Bun 1.4 or newer (the lockfile is version 2) and Claude Code on your PATH. Listening uses the same
 Claude endpoint the Mac app uses, with the login Claude Code already stored in `~/.claude/.credentials.json`.

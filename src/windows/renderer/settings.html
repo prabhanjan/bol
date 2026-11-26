@@ -9,28 +9,37 @@
 		<title>Bol Settings</title>
 		<style>
 			:root {
-				--bg: #f6f6f7;
-				--card: #ffffff;
+				--bg: #f4f4f6;
+				--sidebar: rgba(0, 0, 0, 0.045);
+				--card: rgba(0, 0, 0, 0.028);
 				--text: #17171a;
-				--muted: #6b6b73;
-				--border: rgba(0, 0, 0, 0.1);
+				--muted: rgba(0, 0, 0, 0.56);
+				--faint: rgba(0, 0, 0, 0.38);
+				--border: rgba(0, 0, 0, 0.09);
+				--field: rgba(0, 0, 0, 0.05);
+				--hover: rgba(0, 0, 0, 0.055);
 				--accent: #d97757;
-				--accent-text: #ffffff;
-				--danger: #c0392b;
 				--good: #2f8f5b;
+				--warn: #c77d20;
+				--danger: #c0392b;
 				--track: rgba(0, 0, 0, 0.1);
 			}
 
 			@media (prefers-color-scheme: dark) {
 				:root {
-					--bg: #141417;
-					--card: #1c1c20;
-					--text: rgba(255, 255, 255, 0.94);
-					--muted: rgba(255, 255, 255, 0.5);
-					--border: rgba(255, 255, 255, 0.12);
-					--danger: #ff6b6b;
+					--bg: #1b1b1f;
+					--sidebar: rgba(0, 0, 0, 0.22);
+					--card: rgba(255, 255, 255, 0.035);
+					--text: rgba(255, 255, 255, 0.93);
+					--muted: rgba(255, 255, 255, 0.52);
+					--faint: rgba(255, 255, 255, 0.34);
+					--border: rgba(255, 255, 255, 0.09);
+					--field: rgba(255, 255, 255, 0.07);
+					--hover: rgba(255, 255, 255, 0.07);
 					--good: #5fcf96;
-					--track: rgba(255, 255, 255, 0.14);
+					--warn: #e0a048;
+					--danger: #ff6b6b;
+					--track: rgba(255, 255, 255, 0.12);
 				}
 			}
 
@@ -40,107 +49,396 @@
 				padding: 0;
 			}
 
+			html,
 			body {
+				height: 100%;
+			}
+
+			body {
+				display: flex;
 				background: var(--bg);
 				color: var(--text);
 				font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-				font-size: 14px;
+				font-size: 13px;
 				line-height: 1.45;
-				padding: 24px 28px 40px;
+				overflow: hidden;
 				-webkit-user-select: none;
 				user-select: none;
 			}
 
-			h1 {
+			svg {
+				width: 16px;
+				height: 16px;
+				flex: none;
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.7;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+
+			/* Sidebar ─────────────────────────────────────────────────────────── */
+
+			.sidebar {
+				width: 200px;
+				flex: none;
+				display: flex;
+				flex-direction: column;
+				gap: 2px;
+				padding: 14px 10px 14px;
+				background: var(--sidebar);
+				border-right: 1px solid var(--border);
+			}
+
+			.brand {
+				display: flex;
+				align-items: center;
+				gap: 9px;
+				padding: 0 8px 18px;
+			}
+
+			.mark {
+				width: 30px;
+				height: 30px;
+				flex: none;
+				border-radius: 8px;
+				background: linear-gradient(145deg, #7b5cf0, #d4538f);
+				color: #fff;
+				font-size: 10px;
+				font-weight: 800;
+				letter-spacing: -0.2px;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+			}
+
+			.brand b {
+				display: block;
+				font-size: 15px;
+				font-weight: 700;
+			}
+
+			.brand span {
+				display: block;
+				font-size: 11.5px;
+				color: var(--muted);
+			}
+
+			nav button {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				width: 100%;
+				height: 32px;
+				padding: 0 10px;
+				border: 0;
+				border-radius: 7px;
+				background: transparent;
+				color: var(--muted);
+				font: inherit;
+				text-align: left;
+				cursor: default;
+			}
+
+			nav button:hover {
+				background: var(--hover);
+			}
+
+			nav button[aria-current='true'] {
+				background: var(--hover);
+				color: var(--text);
+				font-weight: 600;
+			}
+
+			.sidebar footer {
+				margin-top: auto;
+				padding: 0 12px;
+				color: var(--faint);
+				font-size: 11.5px;
+			}
+
+			.keycaps {
+				display: flex;
+				align-items: center;
+				gap: 4px;
+				margin-bottom: 8px;
+			}
+
+			kbd {
+				font: inherit;
+				font-size: 10.5px;
+				color: var(--muted);
+				background: var(--field);
+				border: 1px solid var(--border);
+				border-radius: 4px;
+				padding: 1px 5px;
+			}
+
+			/* Panes ───────────────────────────────────────────────────────────── */
+
+			main {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+			}
+
+			header {
+				display: flex;
+				align-items: baseline;
+				gap: 12px;
+				padding: 16px 28px 14px;
+			}
+
+			header h1 {
 				font-size: 20px;
 				font-weight: 650;
-				margin-bottom: 2px;
 			}
 
-			#subtitle {
+			#saved {
+				margin-left: auto;
+				display: flex;
+				align-items: center;
+				gap: 5px;
+				font-size: 11.5px;
 				color: var(--muted);
-				font-size: 13px;
-				margin-bottom: 22px;
+				opacity: 0;
+				transition: opacity 0.35s ease;
 			}
 
-			section {
+			#saved svg {
+				width: 12px;
+				height: 12px;
+				stroke-width: 2.4;
+			}
+
+			#saved.is-shown {
+				opacity: 1;
+				transition-duration: 0.12s;
+			}
+
+			#scroll {
+				flex: 1;
+				overflow-y: auto;
+				padding: 0 28px 32px;
+				scrollbar-width: thin;
+				scrollbar-color: var(--track) transparent;
+			}
+
+			.pane {
+				display: none;
+				flex-direction: column;
+				gap: 22px;
+			}
+
+			.pane.is-shown {
+				display: flex;
+			}
+
+			.group-head {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 0 2px 8px;
+			}
+
+			.group-head h2 {
+				font-size: 12px;
+				font-weight: 650;
+				color: var(--muted);
+			}
+
+			.group-head .trailing {
+				margin-left: auto;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				color: var(--faint);
+				font-size: 11.5px;
+			}
+
+			.card {
 				background: var(--card);
 				border: 1px solid var(--border);
-				border-radius: 12px;
-				margin-bottom: 16px;
+				border-radius: 10px;
 				overflow: hidden;
 			}
 
-			h2 {
-				font-size: 12px;
-				font-weight: 650;
-				text-transform: uppercase;
-				letter-spacing: 0.6px;
+			.note {
+				padding: 8px 2px 0;
+				font-size: 11.5px;
 				color: var(--muted);
-				padding: 14px 16px 8px;
 			}
 
 			.row {
 				display: flex;
 				align-items: center;
-				gap: 16px;
-				padding: 11px 16px;
+				gap: 14px;
+				min-height: 44px;
+				padding: 10px 14px;
+			}
+
+			.row + .row,
+			.row + .meter,
+			.meter + .meter,
+			.meter + .row,
+			.banner + .row,
+			.item + .item,
+			.row + .item,
+			.item + .row {
 				border-top: 1px solid var(--border);
 			}
 
-			.row:first-of-type {
-				border-top: none;
+			.row .label {
+				display: flex;
+				align-items: flex-start;
+				gap: 9px;
+				width: 250px;
+				flex: none;
 			}
 
-			.label {
-				flex: 1;
-				min-width: 0;
+			.row .label > svg {
+				margin-top: 2px;
+				color: var(--muted);
 			}
 
-			.label b {
-				font-weight: 550;
+			.row .label b {
+				font-weight: 450;
 				display: block;
 			}
 
-			.label span {
+			.row .label span {
+				display: block;
+				font-size: 11.5px;
 				color: var(--muted);
-				font-size: 12.5px;
+			}
+
+			.row .control {
+				margin-left: auto;
+				display: flex;
+				align-items: center;
+				justify-content: flex-end;
+				gap: 8px;
+				min-width: 0;
+			}
+
+			.row .control.wide {
+				flex: 1;
+			}
+
+			/* The engine banner at the top of the Assistant pane. */
+			.banner {
+				display: flex;
+				align-items: flex-start;
+				gap: 12px;
+				padding: 14px;
+			}
+
+			.banner .tile {
+				width: 36px;
+				height: 36px;
+				flex: none;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				border-radius: 8px;
+				background: var(--field);
+			}
+
+			.banner .tile svg {
+				width: 19px;
+				height: 19px;
+			}
+
+			.banner b {
+				font-size: 14px;
+				font-weight: 650;
+			}
+
+			.banner p {
+				font-size: 11.5px;
+				color: var(--muted);
+				margin-top: 3px;
+			}
+
+			/* Controls ────────────────────────────────────────────────────────── */
+
+			button.btn {
+				font: inherit;
+				font-weight: 500;
+				color: var(--text);
+				background: var(--field);
+				border: 1px solid var(--border);
+				border-radius: 7px;
+				height: 28px;
+				padding: 0 12px;
+				cursor: default;
+			}
+
+			button.btn:hover {
+				background: var(--hover);
+			}
+
+			button.btn.primary {
+				background: var(--accent);
+				border-color: transparent;
+				color: #fff;
+			}
+
+			button.btn.primary:hover {
+				filter: brightness(1.06);
+			}
+
+			button.icon {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 26px;
+				height: 26px;
+				flex: none;
+				border: 0;
+				border-radius: 50%;
+				background: transparent;
+				color: var(--muted);
+				cursor: default;
+			}
+
+			button.icon:hover {
+				background: var(--hover);
+				color: var(--text);
+			}
+
+			button.icon svg {
+				width: 14px;
+				height: 14px;
 			}
 
 			input[type='text'],
-			input[type='number'],
 			select {
 				font: inherit;
-				font-size: 13px;
 				color: var(--text);
-				background: var(--bg);
+				background: var(--field);
 				border: 1px solid var(--border);
 				border-radius: 7px;
-				padding: 6px 9px;
-				min-width: 150px;
+				height: 28px;
+				padding: 0 8px;
+				min-width: 190px;
+			}
+
+			select {
+				min-width: 210px;
 			}
 
 			input[type='text']:focus,
-			input[type='number']:focus,
 			select:focus {
-				outline: 2px solid var(--accent);
+				outline: 1px solid var(--accent);
 				outline-offset: -1px;
 			}
 
-			input[type='number'] {
-				min-width: 86px;
-			}
-
-			input[type='range'] {
-				width: 150px;
-				accent-color: var(--accent);
-			}
-
-			/* A switch, which reads at a glance better than a checkbox in a list of settings. */
 			.switch {
 				position: relative;
-				width: 42px;
-				height: 24px;
+				width: 38px;
+				height: 22px;
 				flex: none;
 			}
 
@@ -150,16 +448,14 @@
 				width: 100%;
 				height: 100%;
 				margin: 0;
-				cursor: pointer;
 			}
 
 			.switch span {
 				position: absolute;
 				inset: 0;
+				border-radius: 11px;
 				background: var(--track);
-				border-radius: 999px;
-				transition: background 130ms ease;
-				pointer-events: none;
+				transition: background 0.15s ease;
 			}
 
 			.switch span::after {
@@ -167,12 +463,12 @@
 				position: absolute;
 				top: 3px;
 				left: 3px;
-				width: 18px;
-				height: 18px;
-				background: #fff;
+				width: 16px;
+				height: 16px;
 				border-radius: 50%;
-				box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-				transition: transform 130ms ease;
+				background: #fff;
+				transition: transform 0.15s ease;
+				box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 			}
 
 			.switch input:checked + span {
@@ -180,250 +476,757 @@
 			}
 
 			.switch input:checked + span::after {
-				transform: translateX(18px);
+				transform: translateX(16px);
 			}
 
-			.switch input:focus-visible + span {
-				outline: 2px solid var(--accent);
-				outline-offset: 2px;
+			input[type='range'] {
+				width: 170px;
+				accent-color: var(--accent);
 			}
 
-			button {
-				font: inherit;
-				font-size: 13px;
-				color: var(--text);
-				background: var(--bg);
-				border: 1px solid var(--border);
-				border-radius: 7px;
-				padding: 6px 12px;
-				cursor: pointer;
+			.value {
+				width: 46px;
+				text-align: right;
+				font-variant-numeric: tabular-nums;
+				color: var(--muted);
+				font-size: 12px;
 			}
 
-			button:hover {
-				border-color: var(--accent);
+			.path {
+				font-family: 'Cascadia Mono', Consolas, monospace;
+				font-size: 12px;
+				color: var(--muted);
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
 			}
 
-			button.primary {
-				background: var(--accent);
-				border-color: var(--accent);
-				color: var(--accent-text);
+			.dot {
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				font-size: 11.5px;
+				color: var(--muted);
 			}
 
-			.buttons {
-				display: flex;
-				flex-wrap: wrap;
-				gap: 8px;
-				padding: 12px 16px;
-				border-top: 1px solid var(--border);
+			.dot::before {
+				content: '';
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: var(--good);
 			}
+
+			.dot.warn::before {
+				background: var(--warn);
+			}
+
+			.dot.bad::before {
+				background: var(--danger);
+			}
+
+			.badge {
+				font-size: 10px;
+				font-weight: 500;
+				color: var(--muted);
+				background: var(--field);
+				border-radius: 4px;
+				padding: 1px 5px;
+			}
+
+			/* Plan usage ──────────────────────────────────────────────────────── */
 
 			.meter {
-				display: flex;
-				align-items: center;
-				gap: 10px;
-				padding: 10px 16px;
-				border-top: 1px solid var(--border);
+				padding: 12px 14px;
 			}
 
-			.meter .name {
-				flex: 1;
+			.meter .top {
+				display: flex;
+				align-items: baseline;
+				gap: 8px;
+				margin-bottom: 8px;
+			}
+
+			.meter .top .used {
+				margin-left: auto;
+				font-variant-numeric: tabular-nums;
+				color: var(--muted);
 			}
 
 			.meter .track {
-				width: 160px;
-				height: 7px;
-				border-radius: 999px;
+				height: 6px;
+				border-radius: 3px;
 				background: var(--track);
 				overflow: hidden;
-				flex: none;
 			}
 
 			.meter .fill {
 				height: 100%;
+				border-radius: 3px;
 				background: var(--good);
-				border-radius: 999px;
+				transition: width 0.5s ease;
 			}
 
 			.meter .fill.warning {
-				background: var(--accent);
+				background: var(--warn);
 			}
 
 			.meter .fill.critical {
 				background: var(--danger);
 			}
 
-			.meter .value {
-				width: 108px;
-				text-align: right;
+			.meter .resets {
+				margin-top: 8px;
+				font-size: 11.5px;
 				color: var(--muted);
-				font-size: 12.5px;
-				flex: none;
 			}
 
-			.note {
-				padding: 10px 16px 14px;
-				color: var(--muted);
-				font-size: 12.5px;
-				border-top: 1px solid var(--border);
+			/* Lists (dictations, memories) ────────────────────────────────────── */
+
+			.item {
+				display: flex;
+				align-items: flex-start;
+				gap: 12px;
+				padding: 9px 14px;
 			}
 
-			.pill {
-				display: inline-block;
-				padding: 1px 8px;
-				border-radius: 999px;
-				font-size: 12px;
+			.item .body {
+				min-width: 0;
+				flex: 1;
+			}
+
+			.item .body b {
+				font-weight: 450;
+				display: block;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				display: -webkit-box;
+				-webkit-line-clamp: 2;
+				-webkit-box-orient: vertical;
+			}
+
+			.item .body span {
+				display: block;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.empty {
+				padding: 16px 14px;
+				color: var(--faint);
+				-webkit-user-select: text;
+				user-select: text;
+			}
+
+			.search {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+				height: 28px;
+				padding: 0 9px;
+				flex: 1;
+				background: var(--field);
 				border: 1px solid var(--border);
+				border-radius: 7px;
 				color: var(--muted);
 			}
 
-			.pill.good {
-				color: var(--good);
-				border-color: currentColor;
-			}
-
-			.pill.bad {
-				color: var(--danger);
-				border-color: currentColor;
-			}
-
-			#saved {
-				position: fixed;
-				right: 20px;
-				bottom: 16px;
-				background: var(--card);
-				border: 1px solid var(--border);
-				border-radius: 999px;
-				padding: 6px 14px;
-				font-size: 12.5px;
-				color: var(--muted);
-				opacity: 0;
-				transform: translateY(6px);
-				transition:
-					opacity 150ms ease,
-					transform 150ms ease;
-				pointer-events: none;
-			}
-
-			#saved.is-shown {
-				opacity: 1;
-				transform: translateY(0);
+			.search input {
+				font: inherit;
+				color: var(--text);
+				background: none;
+				border: 0;
+				outline: none;
+				flex: 1;
+				min-width: 0;
 			}
 		</style>
 	</head>
 	<body>
-		<h1>Bol</h1>
-		<div id="subtitle">Talk to your PC. Claude does the work.</div>
+		<svg style="display: none" aria-hidden="true">
+			<symbol id="i-sparkle" viewBox="0 0 24 24">
+				<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+				<path d="M18.4 15.6l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z" />
+			</symbol>
+			<symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7.5 8v8M12 4.5v15M16.5 9v6M21 12h-2" /></symbol>
+			<symbol id="i-mic" viewBox="0 0 24 24">
+				<rect x="9" y="3" width="6" height="11" rx="3" />
+				<path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+			</symbol>
+			<symbol id="i-cursor" viewBox="0 0 24 24"><path d="M9.5 4h5M9.5 20h5M12 4v16" /></symbol>
+			<symbol id="i-memory" viewBox="0 0 24 24">
+				<path d="M6 4.5h12l3.5 9V18a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-4.5z" />
+				<path d="M2.5 13.5h5L9 16h6l1.5-2.5h5" />
+			</symbol>
+			<symbol id="i-gear" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="3.2" />
+				<path
+					d="M12 2.8v2.2M12 19v2.2M21.2 12H19M5 12H2.8M18.5 5.5l-1.6 1.6M7.1 16.9l-1.6 1.6M18.5 18.5l-1.6-1.6M7.1 7.1L5.5 5.5"
+				/>
+			</symbol>
+			<symbol id="i-terminal" viewBox="0 0 24 24">
+				<rect x="3" y="4" width="18" height="16" rx="3" />
+				<path d="M7.5 9.5l3 2.5-3 2.5M13 14.5h4" />
+			</symbol>
+			<symbol id="i-person" viewBox="0 0 24 24">
+				<circle cx="12" cy="8" r="3.5" />
+				<path d="M5 19.5a7 7 0 0 1 14 0" />
+			</symbol>
+			<symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7" /></symbol>
+			<symbol id="i-folder" viewBox="0 0 24 24">
+				<path d="M3 7a2 2 0 0 1 2-2h3.8l2 2.5H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+			</symbol>
+			<symbol id="i-globe" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="8.5" />
+				<path d="M3.5 12h17M12 3.5c2.6 2.6 2.6 14.4 0 17M12 3.5c-2.6 2.6-2.6 14.4 0 17" />
+			</symbol>
+			<symbol id="i-eye" viewBox="0 0 24 24">
+				<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+				<circle cx="12" cy="12" r="3" />
+			</symbol>
+			<symbol id="i-keyboard" viewBox="0 0 24 24">
+				<rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+				<path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M8 14h8" />
+			</symbol>
+			<symbol id="i-clock" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="8.5" />
+				<path d="M12 7.5V12l3 2" />
+			</symbol>
+			<symbol id="i-doc" viewBox="0 0 24 24">
+				<path d="M6 3.5h7l5 5V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z" />
+				<path d="M13 3.5V9h5" />
+			</symbol>
+			<symbol id="i-power" viewBox="0 0 24 24">
+				<path d="M12 4v8" />
+				<path d="M7.5 7a7 7 0 1 0 9 0" />
+			</symbol>
+			<symbol id="i-info" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="8.5" />
+				<path d="M12 11v5.5M12 8h.01" />
+			</symbol>
+			<symbol id="i-refresh" viewBox="0 0 24 24">
+				<path d="M20 12a8 8 0 1 1-2.6-5.9" />
+				<path d="M20 4v4.5h-4.5" />
+			</symbol>
+			<symbol id="i-external" viewBox="0 0 24 24">
+				<path d="M14 4h6v6M20 4l-8.5 8.5" />
+				<path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10" />
+			</symbol>
+			<symbol id="i-copy" viewBox="0 0 24 24">
+				<rect x="9" y="9" width="11" height="11" rx="2" />
+				<path d="M5.5 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.5" />
+			</symbol>
+			<symbol id="i-trash" viewBox="0 0 24 24">
+				<path d="M4.5 7h15M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7" />
+				<path d="M6.5 7l.8 11.6A1.5 1.5 0 0 0 8.8 20h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7" />
+			</symbol>
+			<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5l10 6.5-10 6.5z" /></symbol>
+			<symbol id="i-gauge" viewBox="0 0 24 24">
+				<path d="M4 17.5a8 8 0 1 1 16 0" />
+				<path d="M12 17.5l4.5-5.5" />
+			</symbol>
+			<symbol id="i-search" viewBox="0 0 24 24">
+				<circle cx="11" cy="11" r="6" />
+				<path d="M15.4 15.4L20 20" />
+			</symbol>
+			<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></symbol>
+			<symbol id="i-chat" viewBox="0 0 24 24">
+				<path
+					d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-8L7 21v-4.5H4A1.5 1.5 0 0 1 2.5 15V7A1.5 1.5 0 0 1 4 5.5z"
+				/>
+			</symbol>
+		</svg>
 
-		<section>
-			<h2>Talking to Bol</h2>
-			<div class="row">
-				<div class="label">
-					<b>Shortcut</b>
-					<span id="hotkey-note">Press this anywhere to open the voice bar.</span>
-				</div>
-				<input type="text" id="hotkey" spellcheck="false" />
+		<div class="sidebar">
+			<div class="brand">
+				<div class="mark">bol</div>
+				<div><b>Bol</b><span>Settings</span></div>
 			</div>
-			<div class="row">
-				<div class="label">
-					<b>Effort</b>
-					<span>How hard Claude thinks. Never below medium.</span>
-				</div>
-				<select id="effort">
-					<option value="medium">Medium</option>
-					<option value="high">High</option>
-					<option value="xhigh">Extra high</option>
-					<option value="max">Maximum</option>
-				</select>
-			</div>
-			<div class="row">
-				<div class="label">
-					<b>Let Bol see and use the screen</b>
-					<span>Screenshots, clicking and typing. Off means it can still use the shell and your files.</span>
-				</div>
-				<label class="switch"><input type="checkbox" id="screen" /><span></span></label>
-			</div>
-			<div class="row">
-				<div class="label">
-					<b>Working folder</b>
-					<span id="workspace-path">Where Bol's Claude Code runs.</span>
-				</div>
-				<button id="pick-workspace">Change…</button>
-			</div>
-		</section>
+			<nav>
+				<button data-pane="assistant" aria-current="true">
+					<svg><use href="#i-sparkle" /></svg>Assistant
+				</button>
+				<button data-pane="voice">
+					<svg><use href="#i-wave" /></svg>Voice
+				</button>
+				<button data-pane="listening">
+					<svg><use href="#i-mic" /></svg>Listening
+				</button>
+				<button data-pane="dictation">
+					<svg><use href="#i-cursor" /></svg>Dictation
+				</button>
+				<button data-pane="memory">
+					<svg><use href="#i-memory" /></svg>Memory
+				</button>
+				<button data-pane="general">
+					<svg><use href="#i-gear" /></svg>General
+				</button>
+			</nav>
+			<footer>
+				<div class="keycaps">Talk <span id="talk-keys"></span></div>
+				<div id="app-version">Bol</div>
+			</footer>
+		</div>
 
-		<section>
-			<h2>Dictation</h2>
-			<div class="row">
-				<div class="label">
-					<b>Hold a key to dictate</b>
-					<span>Speak while it is held; the words are typed where you were. This never calls the model.</span>
+		<main>
+			<header>
+				<h1 id="pane-title">Assistant</h1>
+				<div id="saved">
+					<svg><use href="#i-check" /></svg>Saved
 				</div>
-				<label class="switch"><input type="checkbox" id="dictation" /><span></span></label>
-			</div>
-			<div class="row">
-				<div class="label"><b>Key to hold</b><span>Keys that type nothing on their own.</span></div>
-				<select id="dictation-key"></select>
-			</div>
-			<div class="row">
-				<div class="label"><b>Ignore taps shorter than</b><span>Milliseconds.</span></div>
-				<input type="number" id="dictation-hold" min="0" max="2000" step="50" />
-			</div>
-			<div class="row">
-				<div class="label">
-					<b>Deliver the words by</b>
-					<span>Pasting is instant and puts your clipboard back. Typing never touches the clipboard.</span>
-				</div>
-				<select id="dictation-delivery">
-					<option value="paste">Pasting</option>
-					<option value="type">Typing them out</option>
-				</select>
-			</div>
-		</section>
+			</header>
+			<div id="scroll">
+				<!-- Assistant ─────────────────────────────────────────────────── -->
+				<section class="pane is-shown" data-pane="assistant">
+					<div>
+						<div class="group-head">
+							<h2>Engine</h2>
+							<div class="trailing"><span class="dot" id="brain-state">Ready</span></div>
+						</div>
+						<div class="card">
+							<div class="banner">
+								<div class="tile">
+									<svg><use href="#i-terminal" /></svg>
+								</div>
+								<div>
+									<b>Powered by Claude Code · Agent SDK</b>
+									<p id="engine-blurb">
+										Everything Bol thinks and does runs in a Claude Code session through the Claude
+										Agent SDK, on your Claude subscription. No API key is used.
+									</p>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-terminal" /></svg>
+									<div><b>Claude Code</b><span id="claude-path">Looking for it…</span></div>
+								</div>
+								<div class="control"><span class="value" id="claude-version">—</span></div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-person" /></svg>
+									<div><b>Account</b></div>
+								</div>
+								<div class="control"><span class="dot" id="claude-account">Checking…</span></div>
+							</div>
+						</div>
+					</div>
 
-		<section>
-			<h2>Replies</h2>
-			<div class="row">
-				<div class="label"><b>Read replies out loud</b><span>Uses the Windows voices.</span></div>
-				<label class="switch"><input type="checkbox" id="speech" /><span></span></label>
-			</div>
-			<div class="row">
-				<div class="label"><b>Voice</b></div>
-				<select id="voice"></select>
-			</div>
-			<div class="row">
-				<div class="label"><b>Speed</b></div>
-				<input type="range" id="rate" min="0.5" max="2" step="0.05" />
-			</div>
-			<div class="buttons">
-				<button id="test-voice">Test the voice</button>
-			</div>
-		</section>
+					<div>
+						<div class="group-head">
+							<h2>Plan usage</h2>
+							<div class="trailing">
+								<span id="plan-updated"></span>
+								<button class="icon" id="refresh-plan" title="Refresh">
+									<svg><use href="#i-refresh" /></svg>
+								</button>
+								<button class="icon" id="open-usage" title="Open usage on claude.ai">
+									<svg><use href="#i-external" /></svg>
+								</button>
+							</div>
+						</div>
+						<div class="card" id="plan"></div>
+						<div class="note">Dictation never appears here: it makes no model call.</div>
+					</div>
 
-		<section>
-			<h2>Your Claude plan</h2>
-			<div id="plan"></div>
-			<div class="note" id="claude-note"></div>
-			<div class="buttons">
-				<button id="refresh-plan">Refresh</button>
-				<button id="open-folder">Open the Bol folder</button>
-				<button id="open-log">Open the log</button>
-				<button id="open-mcp">Edit MCP servers</button>
-			</div>
-		</section>
+					<div>
+						<div class="group-head"><h2>Claude</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-sparkle" /></svg>
+									<div><b>Model</b></div>
+								</div>
+								<div class="control">
+									<select id="model">
+										<option value="claude-opus-5-5">Claude Opus 5.5 · recommended</option>
+										<option value="claude-fable-5-2">Claude Fable 5.2 · most capable</option>
+									</select>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-gauge" /></svg>
+									<div><b>Effort</b><span>How hard Claude thinks before answering</span></div>
+								</div>
+								<div class="control">
+									<select id="effort">
+										<option value="medium">Medium · quick and capable</option>
+										<option value="high">High · more thorough, slower</option>
+										<option value="xhigh">Extra high · deep work</option>
+										<option value="max">Max · thinks the longest</option>
+									</select>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-folder" /></svg>
+									<div>
+										<b>Working folder</b
+										><span
+											>Where commands start. Bol's own folder keeps its threads out of your Claude
+											Code history</span
+										>
+									</div>
+								</div>
+								<div class="control wide">
+									<span class="path" id="workspace-path"></span>
+									<button class="btn" id="pick-workspace">Choose…</button>
+								</div>
+							</div>
+						</div>
+					</div>
 
-		<section>
-			<h2>Conversation</h2>
-			<div class="buttons">
-				<button id="new-conversation">Start a new conversation</button>
-				<button id="restart-brain">Restart the brain</button>
-				<button id="talk" class="primary">Talk to Bol</button>
-			</div>
-			<div class="note">
-				Bol runs Claude Code with permission checks off: it acts on your PC without asking first.
-			</div>
-		</section>
+					<div>
+						<div class="group-head"><h2>Access</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-globe" /></svg>
+									<div>
+										<b>Control Chrome</b><span>Use your real Chrome and the logins in it</span>
+									</div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="chrome" /><span></span></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-eye" /></svg>
+									<div>
+										<b>See and control your screen</b
+										><span>Screenshots, clicks and typing, only when a request needs them</span>
+									</div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="screen" /><span></span></label>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							Bol runs Claude Code with permission checks off: it acts on your PC without asking first.
+						</div>
+					</div>
 
-		<div id="saved">Saved</div>
+					<div>
+						<div class="group-head"><h2>Conversation</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-chat" /></svg>
+									<div><b>History</b><span>Clear what Bol remembers from this chat</span></div>
+								</div>
+								<div class="control">
+									<button class="btn" id="new-conversation">Start New Conversation</button>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-refresh" /></svg>
+									<div><b>Brain</b><span>Start the Claude Code session again</span></div>
+								</div>
+								<div class="control"><button class="btn" id="restart-brain">Restart</button></div>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<!-- Voice ──────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="voice">
+					<div>
+						<div class="group-head"><h2>Output</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-wave" /></svg>
+									<div><b>Speak replies</b><span>Off shows them without saying them</span></div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="speech" /><span></span></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-person" /></svg>
+									<div><b>Voice</b><span>The Windows voices installed on this PC</span></div>
+								</div>
+								<div class="control"><select id="voice"></select></div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-gauge" /></svg>
+									<div><b>Rate</b></div>
+								</div>
+								<div class="control">
+									<input type="range" id="rate" min="0.5" max="2" step="0.05" />
+									<span class="value" id="rate-value">1.05×</span>
+								</div>
+							</div>
+						</div>
+						<div class="note">More voices come from Windows Settings → Time &amp; language → Speech.</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Preview</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="control wide" style="justify-content: flex-start">
+									<input
+										type="text"
+										id="sample"
+										style="flex: 1"
+										value="Hi, I'm Bol. What can I do for you today?"
+									/>
+									<button class="btn primary" id="test-voice">
+										<svg
+											style="width: 11px; height: 11px; vertical-align: -1px; fill: currentColor"
+										>
+											<use href="#i-play" /></svg
+										>&nbsp; Play Sample
+									</button>
+								</div>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<!-- Listening ──────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="listening">
+					<div>
+						<div class="group-head"><h2>Speech to text</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-chat" /></svg>
+									<div><b>Provider</b><span>The endpoint behind Claude Code's /voice</span></div>
+								</div>
+								<div class="control"><span class="dot">Claude · on your subscription</span></div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-mic" /></svg>
+									<div><b>Microphone</b><span>Windows picks the one set as default</span></div>
+								</div>
+								<div class="control">
+									<button class="btn" id="open-sound">Open Sound Settings</button>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							Listening uses an Anthropic endpoint that is not a public API. The Mac app can fall back to
+							OpenAI; this host cannot yet.
+						</div>
+					</div>
+				</section>
+
+				<!-- Dictation ──────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="dictation">
+					<div>
+						<div class="group-head"><h2>Dictate anywhere</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-cursor" /></svg>
+									<div><b>Dictation</b></div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="dictation" /><span></span></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-keyboard" /></svg>
+									<div><b>Hold to dictate</b><span>A key that types nothing on its own</span></div>
+								</div>
+								<div class="control"><select id="dictation-key"></select></div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-clock" /></svg>
+									<div>
+										<b>Ignore taps shorter than</b
+										><span>A tap is not someone starting to talk</span>
+									</div>
+								</div>
+								<div class="control">
+									<input type="range" id="dictation-hold" min="0" max="1000" step="50" />
+									<span class="value" id="dictation-hold-value">250ms</span>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-copy" /></svg>
+									<div><b>Delivery</b></div>
+								</div>
+								<div class="control">
+									<select id="dictation-delivery">
+										<option value="paste">Paste · instant, clipboard put back</option>
+										<option value="type">Type it out · never touches the clipboard</option>
+									</select>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							Hold the key in any app, speak, and let go: what you said is typed where you were. Dictation
+							makes no model call, so it costs nothing against your Claude plan.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head">
+							<h2>Recent</h2>
+							<div class="trailing">
+								<button class="icon" id="clear-dictations" title="Clear">
+									<svg><use href="#i-trash" /></svg>
+								</button>
+							</div>
+						</div>
+						<div class="card" id="dictations"></div>
+						<div class="note">Kept in ~/.bol/dictation.jsonl, only on this PC.</div>
+					</div>
+				</section>
+
+				<!-- Memory ─────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="memory">
+					<div class="note" style="padding: 0 2px">
+						One global memory. Each session loads only the index; individual memories are read when
+						relevant.
+					</div>
+					<div style="display: flex; gap: 8px; align-items: center">
+						<label class="search">
+							<svg><use href="#i-search" /></svg>
+							<input type="text" id="memory-search" placeholder="Search memories" />
+						</label>
+						<button class="btn" id="open-memory">Open Folder</button>
+						<button class="icon" id="refresh-memories" title="Refresh">
+							<svg><use href="#i-refresh" /></svg>
+						</button>
+					</div>
+					<div>
+						<div class="group-head"><h2 id="memory-count">Memories</h2></div>
+						<div class="card" id="memories"></div>
+					</div>
+				</section>
+
+				<!-- General ────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="general">
+					<div>
+						<div class="group-head"><h2>Startup</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-power" /></svg>
+									<div>
+										<b>Start with Windows</b
+										><span>Bol waits in the tray until you press the key</span>
+									</div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="login" /><span></span></label>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Shortcuts</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-keyboard" /></svg>
+									<div>
+										<b>Talk</b
+										><span id="hotkey-note">Press this anywhere to open the voice bar</span>
+									</div>
+								</div>
+								<div class="control">
+									<input type="text" id="hotkey" spellcheck="false" />
+									<button class="btn" id="talk">Open Bar</button>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							An Electron accelerator, for example <code>Control+Alt+J</code> or <code>Super+J</code>.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Files</h2></div>
+						<div class="card" id="files">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-gear" /></svg>
+									<div><b>Settings</b></div>
+								</div>
+								<div class="control wide">
+									<span class="path" id="file-config"></span>
+									<button class="icon" data-open="config" title="Open">
+										<svg><use href="#i-external" /></svg>
+									</button>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-memory" /></svg>
+									<div><b>Memory</b></div>
+								</div>
+								<div class="control wide">
+									<span class="path" id="file-memory"></span>
+									<button class="icon" data-open="memory" title="Open">
+										<svg><use href="#i-external" /></svg>
+									</button>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-terminal" /></svg>
+									<div><b>MCP servers</b></div>
+								</div>
+								<div class="control wide">
+									<span class="path" id="file-mcp"></span>
+									<button class="icon" data-open="mcp" title="Open">
+										<svg><use href="#i-external" /></svg>
+									</button>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-doc" /></svg>
+									<div><b>Log</b></div>
+								</div>
+								<div class="control wide">
+									<span class="path" id="file-log"></span>
+									<button class="icon" data-open="log" title="Open">
+										<svg><use href="#i-external" /></svg>
+									</button>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>About</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-info" /></svg>
+									<div>
+										<b>Version</b
+										><span
+											>The Windows host. The Mac app updates itself; this one does not yet</span
+										>
+									</div>
+								</div>
+								<div class="control"><span class="value" id="about-version">—</span></div>
+							</div>
+						</div>
+					</div>
+				</section>
+			</div>
+		</main>
+
 		<script type="module" src="settings.js"></script>
 	</body>
 </html>

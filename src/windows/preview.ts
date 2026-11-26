@@ -149,13 +149,13 @@ void app.whenReady().then(async () => {
 	pill.hide()
 	await wait({ ms: 300 })
 
-	// Settings, with a configuration that is all defaults.
+	// Settings, with a configuration that is all defaults: one picture per pane.
 	const settings = new BrowserWindow({
-		width: 680,
-		height: 900,
+		width: 900,
+		height: 680,
 		show: false,
 		autoHideMenuBar: true,
-		backgroundColor: '#141417',
+		backgroundColor: '#1b1b1f',
 		webPreferences: { preload: join(HERE, 'preload-settings.cjs'), contextIsolation: true, sandbox: false },
 	})
 	settings.webContents.on('console-message', (_event, _level, message) => console.log(`settings: ${message}`))
@@ -164,19 +164,57 @@ void app.whenReady().then(async () => {
 		type: 'config',
 		config: Config.parse({}),
 		dictationKeys: Object.entries(DICTATION_KEYS).map(([id, key]) => ({ id, title: key.title })),
-		claude: { path: 'C:\\Users\\you\\.local\\bin\\claude.exe', plan: 'Claude Max' },
+		claude: { path: 'C:\Users\you\.local\bin\claude.exe', plan: 'Claude Max', version: '2.1.327' },
 		isHotkeyRegistered: true,
+		isLaunchAtLogin: true,
+		version: '0.1.9',
+		files: {
+			config: 'C:\Users\you\.bol\windows.json',
+			memory: 'C:\Users\you\.bol\memory',
+			log: 'C:\Users\you\.bol\bol-windows.log',
+			mcp: 'C:\Users\you\.bol\mcp.json',
+		},
+		workspaceDefault: 'C:\Users\you\.bol\workspace',
+		home: 'C:\Users\you',
 	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, { type: 'brain', state: 'ready' } satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, {
 		type: 'plan',
 		limits: [
-			{ title: 'Weekly · all models', percent: 4, resetsIn: 'resets in 6d', severity: 'normal' },
-			{ title: 'Weekly · Opus', percent: 62, resetsIn: 'resets in 6d', severity: 'warning' },
+			{ title: 'Current session', percent: 0, resetsIn: 'Starts with your next request', severity: 'normal' },
+			{
+				title: 'Weekly · all models',
+				percent: 22,
+				resetsIn: 'Resets Sat 11:30 PM',
+				severity: 'normal',
+				isActive: true,
+			},
+			{ title: 'Weekly · Opus', percent: 78, resetsIn: 'Resets Sat 11:30 PM', severity: 'warning' },
+		],
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'dictations',
+		records: [
+			{ at: new Date(Date.now() - 4 * 60_000).toISOString(), text: 'Push the branch and open a pull request.' },
+			{ at: new Date(Date.now() - 3 * 3_600_000).toISOString(), text: 'Remind me to look at the invoice.' },
+		],
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'memories',
+		items: [
+			{ file: 'a.md', name: 'prefers-chrome', description: 'Opens links in Chrome, never Edge.' },
+			{ file: 'b.md', name: 'work-hours', description: 'Heads-down 9 to 12; no interruptions then.' },
 		],
 	} satisfies SettingsEvent)
 	settings.show()
 	await wait({ ms: 700 })
-	await shoot({ window: settings, name: 'settings' })
+	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'memory', 'general']) {
+		await settings.webContents.executeJavaScript(
+			`document.querySelector('nav button[data-pane="${pane}"]').click()`,
+		)
+		await wait({ ms: 250 })
+		await shoot({ window: settings, name: `settings-${pane}` })
+	}
 
 	app.quit()
 })

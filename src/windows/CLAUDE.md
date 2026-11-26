@@ -10,6 +10,7 @@ main/dictation.ts  hold a key, speak, let go: the words are typed where you were
 main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
 main/plan-usage.ts how much of the Claude subscription is left
 renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
+renderer/settings  a sidebar of panes over the Mac's cards and rows (src/swift/settings/)
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -46,4 +47,8 @@ know when touching it:
 - PowerShell unrolls arrays on the way out of a function, and an unrolled empty one reaches C# as `null`.
   Return arrays with a leading comma (`return , $array`), as `Read-Numbers` does.
 
-Not built yet: dictation, the threads and settings windows, onboarding, and packaging into an installer.
+- Settings is one page with six panes, not six windows: the host sends one `config` event and the page
+  fills every control from it. Everything saves as you change it, so there is no Save button to forget.
+  Values the host cannot know (the installed Windows voices) are read in the renderer instead.
+
+Not built yet: the threads window, onboarding, and packaging into an installer.
