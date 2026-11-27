@@ -264,6 +264,49 @@ void app.whenReady().then(async () => {
 		],
 		error: null,
 	} satisfies SettingsEvent)
+	const minutesAgo = ({ minutes }: { minutes: number }) =>
+		new Date(Date.now() - minutes * 60_000).toISOString()
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'captures',
+		items: [
+			{
+				at: minutesAgo({ minutes: 2 }),
+				source: 'bar',
+				route: 'dictate',
+				reason: 'the default route',
+				text: 'Let me know when we can do this. It will take half an hour, so I will need half an hour of your time.',
+			},
+			{
+				at: minutesAgo({ minutes: 9 }),
+				source: 'bar',
+				route: 'command',
+				reason: 'the phrase "open hosts"',
+				text: 'Open hosts',
+				command: 'open-hosts',
+			},
+			{
+				at: minutesAgo({ minutes: 24 }),
+				source: 'dictation',
+				route: 'dictate',
+				reason: 'what this capture was started for',
+				text: 'The threshold now follows the capture’s own peak rather than the room’s floor.',
+			},
+			{
+				at: minutesAgo({ minutes: 48 }),
+				source: 'bar',
+				route: 'ask',
+				reason: 'the default route',
+				text: 'How much of the plan is left this week?',
+			},
+			{
+				at: minutesAgo({ minutes: 51 }),
+				source: 'bar',
+				route: 'discard',
+				reason: 'a noise, not a word',
+				text: '',
+			},
+		],
+	} satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, {
 		type: 'skills',
 		skills: [
@@ -294,7 +337,7 @@ void app.whenReady().then(async () => {
 	} satisfies SettingsEvent)
 	settings.show()
 	await wait({ ms: 700 })
-	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'memory', 'general']) {
+	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'history', 'memory', 'general']) {
 		await settings.webContents.executeJavaScript(
 			`document.querySelector('nav button[data-pane="${pane}"]').click()`,
 		)

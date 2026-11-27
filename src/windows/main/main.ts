@@ -26,7 +26,7 @@ import { Brain, type BrainEvent } from './brain-bridge'
 import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
-import { logCapture } from './captures'
+import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
 import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type Command } from './commands'
 import { deliverText } from './deliver'
 import { route, type Capture, type Decision, type RouteName } from './router'
@@ -384,6 +384,11 @@ function sendSkills() {
 }
 
 /** Read from the file each time, so a command edited by hand shows up without a restart. */
+/** Everything Bol has heard. The one list in Settings that is not a setting: it is what was said. */
+async function sendCaptures() {
+	sendSettings({ event: { type: 'captures', items: await readCaptures() } })
+}
+
 function sendCommands() {
 	const { list, error } = readCommands()
 	sendSettings({
@@ -575,6 +580,7 @@ function finishListening() {
 		commands: phrasesOf({ commands }),
 	})
 	logCapture({ capture, decision, source: 'bar', speech })
+	void sendCaptures()
 	if (decision.route === 'discard') {
 		// Quietly: a trigger nobody spoke into should feel like nothing happened, because nothing did.
 		log({ msg: `bar: dropped (${decision.reason})` })
@@ -754,6 +760,8 @@ function startDictation() {
 		stopCapture: () => send({ event: { type: 'stopCapture' } }),
 		onPhase: ({ phase, text, message }) => {
 			if (phase === 'idle') {
+				// History is a window onto a file that just changed, so it should not need a refresh.
+				void sendCaptures()
 				sendPill({ event: { type: 'hide' } })
 				setTimeout(() => {
 					if (dictation?.isActive !== true) pill?.hide()
@@ -951,6 +959,7 @@ function ask({ text }: { text: string }) {
 		commands: phrasesOf({ commands }),
 	})
 	logCapture({ capture, decision, source: 'bar', speech: NO_SPEECH })
+	void sendCaptures()
 	if (decision.route === 'discard') {
 		log({ msg: `asked: nothing to do (${decision.reason})` })
 		hideBar()
@@ -1103,6 +1112,19 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'commands':
 			sendCommands()
+			break
+		case 'captures':
+			void sendCaptures()
+			break
+		case 'forgetCapture':
+			void forgetCapture({ at: input.at }).then(() => sendCaptures())
+			break
+		case 'clearCaptures':
+			void forgetAllCaptures().then(() => sendCaptures())
+			break
+		case 'again':
+			// Back through the router, typed, so a phrase runs its command and anything else reaches Claude.
+			ask({ text: input.text })
 			break
 		case 'health':
 			runHealth()

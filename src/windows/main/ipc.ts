@@ -82,6 +82,21 @@ export type CommandItem = {
 	needsConfirmation: boolean
 }
 
+/**
+ * One capture, for the History pane: everything Bol has heard, whatever became of it. The measurements
+ * stay behind in captures.jsonl — they are for setting gates, not for reading.
+ */
+export type CaptureItem = {
+	at: string
+	/** Spoken into the bar, or into the held dictation key. */
+	source: 'bar' | 'dictation'
+	route: 'discard' | 'dictate' | 'ask' | 'command'
+	/** Why it went there, in the router's words: "the phrase "open hosts"", "a noise, not a word". */
+	reason: string
+	text: string
+	command?: string
+}
+
 /** How the brain says one MCP server is doing. Its own servers and claude.ai connectors show up here too. */
 export type McpServerStatus = {
 	name: string
@@ -138,6 +153,8 @@ export type SettingsEvent =
 	| { type: 'health'; items: HealthItem[]; isChecking: boolean; checkedAt: string | null }
 	/** The spoken commands, and anything wrong with commands.json. */
 	| { type: 'commands'; items: CommandItem[]; error: string | null }
+	/** Everything Bol has heard, newest first. */
+	| { type: 'captures'; items: CaptureItem[] }
 	| { type: 'saved' }
 
 export type SettingsInput =
@@ -172,6 +189,12 @@ export type SettingsInput =
 	| { type: 'mcpSignIn'; name: string }
 	| { type: 'health' }
 	| { type: 'commands' }
+	| { type: 'captures' }
+	/** Forget one capture, named by the instant it was written, or the lot. */
+	| { type: 'forgetCapture'; at: string }
+	| { type: 'clearCaptures' }
+	/** Put something Bol heard back through it, as if it had just been said. Spends a turn when it asks. */
+	| { type: 'again'; text: string }
 
 export const SETTINGS_CHANNEL = 'bol:settings'
 export const SETTINGS_INPUT_CHANNEL = 'bol:settings-input'

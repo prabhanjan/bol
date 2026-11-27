@@ -11,6 +11,7 @@ main/commands.ts   the phrases that run something instead of reaching the model 
 main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
+                   -- and reads it back for the History pane
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
 main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
 main/mouse-watcher.ts the mouse half of the Talk shortcut, and the names a `Mouse+...` binding can take
@@ -20,7 +21,7 @@ main/health.ts    Claude Code, the login, the speech endpoint and plan usage, ch
 main/prompts.ts   the instructions appended to Claude Code's prompt (the brain owns both files)
 main/mcp-config.ts the user's own MCP servers in ~/.bol/mcp.json: list, enable, add, remove
 renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
-renderer/settings  a sidebar of seven panes over the Mac's cards and rows (src/swift/settings/)
+renderer/settings  a sidebar of eight panes over the Mac's cards and rows (src/swift/settings/)
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -64,7 +65,7 @@ know when touching it:
 - A tilt wheel is not a button. Windows sends it as WM_MOUSEHWHEEL, a delta with no down or up, so it can
   open the bar but could never be the dictation hold key; the thumb buttons and the wheel click are real
   virtual keys and could be, if that is ever wanted.
-- Settings is one page with seven panes, not seven windows: the host sends one `config` event and the page
+- Settings is one page with eight panes, not eight windows: the host sends one `config` event and the page
   fills every control from it. Everything saves as you change it, so there is no Save button to forget.
   Values the host cannot know (the installed Windows voices) are read in the renderer instead. The cards
   that need more than the config get an event each: `prompts`, `skills`, `mcp`, `health`, `plan`.
@@ -100,6 +101,9 @@ the plan and explains why the order is that way round.
 - A spoken command only beats the default; it never beats what a capture was started for. Hold the
   dictation key and "open the hosts file" is three words you typed, not a command, which is the only way
   dictating those words can work at all.
+- `captures.jsonl` is the only copy of anything said. Nothing else in Bol keeps a transcript, and a
+  capture cannot be produced a second time, so History reads it rather than a store of its own, Forget
+  rewrites the file, and nothing prunes it on a timer.
 - `--say` goes through the router too, as a typed capture, so a phrase works from the command line and the
   audio gates stay out of its way. It is also how commands get tested without a microphone — and being
   typed, it asks rather than dictates.

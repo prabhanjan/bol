@@ -430,7 +430,12 @@ Each one is shippable on its own.
    memory formatter behind them.
 4. **R5 per-route bindings.**
 5. **R6 decision API.**
-6. **R7 capture log and counters.**
+6. **R7 capture log and counters.** The History pane is ✅, pulled forward: the lost dictation was the
+   second half of one problem, and this is the other half — everything heard, what became of it, and why,
+   searchable, with Copy on every row. The counters can follow.
+
+   What it is *not* is a record of conversations: Bol keeps no copy of what Claude said back. History is
+   what you said and where it went. Replies belong to the threads window, which is still unbuilt.
 
 ## Decided
 

@@ -651,6 +651,88 @@
 				min-width: 0;
 			}
 
+			/* History ─────────────────────────────────────────────────────────── */
+
+			.chips {
+				display: flex;
+				gap: 2px;
+				padding: 2px;
+				background: var(--field);
+				border: 1px solid var(--border);
+				border-radius: 8px;
+			}
+
+			.chips button {
+				font: inherit;
+				color: var(--muted);
+				background: none;
+				border: 0;
+				border-radius: 6px;
+				padding: 3px 11px;
+				cursor: pointer;
+				white-space: nowrap;
+			}
+
+			.chips button:hover {
+				color: var(--text);
+			}
+
+			.chips button[aria-pressed='true'] {
+				color: var(--text);
+				background: var(--popup);
+				box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+			}
+
+			/* Four lines of a sentence you are trying to find again, rather than two. */
+			.history .body b {
+				-webkit-line-clamp: 4;
+			}
+
+			.history .meta {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+				flex-wrap: wrap;
+				margin-top: 4px;
+			}
+
+			.history .meta span {
+				display: inline;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.tag {
+				display: inline;
+				font-size: 10px;
+				font-weight: 500;
+				border-radius: 4px;
+				padding: 1px 6px;
+				color: var(--muted);
+				background: var(--field);
+			}
+
+			.tag.dictate {
+				color: var(--good);
+				background: color-mix(in srgb, var(--good) 14%, transparent);
+			}
+
+			.tag.ask {
+				color: var(--accent);
+				background: color-mix(in srgb, var(--accent) 16%, transparent);
+			}
+
+			/* One click from throwing something away, and the only copy of it. */
+			.item .controls .icon.armed {
+				color: var(--danger);
+				background: color-mix(in srgb, var(--danger) 14%, transparent);
+			}
+
+			.tag.command {
+				color: var(--warn);
+				background: color-mix(in srgb, var(--warn) 16%, transparent);
+			}
+
 			/* Instructions editor ─────────────────────────────────────────────── */
 
 			.editor {
@@ -969,6 +1051,9 @@
 				</button>
 				<button data-pane="shortcuts">
 					<svg><use href="#i-keyboard" /></svg>Shortcuts
+				</button>
+				<button data-pane="history">
+					<svg><use href="#i-clock" /></svg>History
 				</button>
 				<button data-pane="memory">
 					<svg><use href="#i-memory" /></svg>Memory
@@ -1516,6 +1601,40 @@
 					<div>
 						<div class="group-head"><h2 id="memory-count">Memories</h2></div>
 						<div class="card" id="memories"></div>
+					</div>
+				</section>
+
+				<!-- History ────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="history">
+					<div class="note" style="padding: 0 2px">
+						Everything Bol has heard and what it did with each one, dropped captures included. It
+						never leaves this machine.
+					</div>
+					<div style="display: flex; gap: 8px; align-items: center">
+						<label class="search">
+							<svg><use href="#i-search" /></svg>
+							<input type="text" id="history-search" placeholder="Search everything you have said" />
+						</label>
+						<button class="icon" id="refresh-history" title="Refresh">
+							<svg><use href="#i-refresh" /></svg>
+						</button>
+					</div>
+					<div class="chips" id="history-filters" style="width: fit-content">
+						<button data-filter="all" aria-pressed="true">All</button>
+						<button data-filter="dictate" aria-pressed="false">Dictation</button>
+						<button data-filter="ask" aria-pressed="false">Claude</button>
+						<button data-filter="command" aria-pressed="false">Commands</button>
+						<button data-filter="discard" aria-pressed="false">Dropped</button>
+					</div>
+					<div>
+						<div class="group-head">
+							<h2 id="history-count">History</h2>
+							<div class="trailing">
+								<button class="btn" id="open-captures">Open the file</button>
+								<button class="btn" id="clear-history">Clear</button>
+							</div>
+						</div>
+						<div class="card history" id="history"></div>
 					</div>
 				</section>
 

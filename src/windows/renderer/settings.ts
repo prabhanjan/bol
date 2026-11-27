@@ -4,6 +4,7 @@
 
 import type { Config } from '../main/config'
 import type {
+	CaptureItem,
 	CommandItem,
 	DictationRecord,
 	McpServerStatus,
@@ -94,6 +95,7 @@ function showPane({ name }: { name: string }) {
 	$('scroll').scrollTop = 0
 	if (name === 'dictation') send({ input: { type: 'dictations' } })
 	if (name === 'memory') send({ input: { type: 'memories' } })
+	if (name === 'history') send({ input: { type: 'captures' } })
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('nav button')) {
@@ -164,19 +166,108 @@ function drawDictations({ records }: { records: DictationRecord[] }) {
 		const item = element({ tag: 'div', className: 'item' })
 		const body = element({ tag: 'div', className: 'body' })
 		body.append(element({ tag: 'b', text: record.text }), element({ tag: 'span', text: when({ at: record.at }) }))
-		const copy = element({ tag: 'button', className: 'icon' })
-		copy.title = 'Copy'
-		copy.append(icon({ name: 'copy' }))
-		copy.addEventListener('click', () => {
-			send({ input: { type: 'copy', text: record.text } })
+		item.append(body, copyButton({ text: record.text }))
+		list.append(item)
+	}
+}
+
+// History ─────────────────────────────────────────────────────────────────────
+
+/** What each route is called where you can see it, and the colour that goes with it. */
+const ROUTE_NAMES: Record<CaptureItem['route'], string> = {
+	dictate: 'Dictation',
+	ask: 'Claude',
+	command: 'Command',
+	discard: 'Dropped',
+}
+
+let captures: CaptureItem[] = []
+let historyFilter = 'all'
+/** The capture whose Forget button is armed: a second click drops it. */
+let armedCapture: string | null = null
+
+/** A copy button that says it copied. The one thing this pane exists for, so it gets to be obvious. */
+function copyButton({ text }: { text: string }): HTMLButtonElement {
+	const copy = element({ tag: 'button', className: 'icon' })
+	copy.title = 'Copy'
+	copy.append(icon({ name: 'copy' }))
+	copy.addEventListener('click', () => {
+		send({ input: { type: 'copy', text } })
+		copy.textContent = ''
+		copy.append(icon({ name: 'check' }))
+		setTimeout(() => {
 			copy.textContent = ''
-			copy.append(icon({ name: 'check' }))
+			copy.append(icon({ name: 'copy' }))
+		}, 1_200)
+	})
+	return copy
+}
+
+function drawCaptures() {
+	const query = $<HTMLInputElement>('history-search').value.trim().toLowerCase()
+	const shown = captures.filter(
+		(capture) =>
+			(historyFilter === 'all' || capture.route === historyFilter) &&
+			(query === '' || capture.text.toLowerCase().includes(query)),
+	)
+	$('history-count').textContent =
+		captures.length === 0 ? 'History' : `${shown.length} of ${captures.length} captured`
+	const list = $('history')
+	list.textContent = ''
+	if (shown.length === 0) {
+		list.append(
+			emptyNote({
+				text: captures.length === 0 ? 'Nothing heard yet' : 'Nothing here matches that',
+			}),
+		)
+		return
+	}
+	for (const capture of shown) {
+		const item = element({ tag: 'div', className: 'item' })
+		const body = element({ tag: 'div', className: 'body' })
+		// A dropped capture usually has no words at all, so the reason has to stand in for them.
+		const said = capture.text === '' ? 'Nothing was heard' : capture.text
+		const words = element({ tag: 'b', text: said })
+		words.title = said
+		const meta = element({ tag: 'div', className: 'meta' })
+		const label = capture.command == null ? ROUTE_NAMES[capture.route] : `Command · ${capture.command}`
+		meta.append(element({ tag: 'span', className: `tag ${capture.route}`, text: label }))
+		if (capture.source === 'dictation') meta.append(element({ tag: 'span', text: 'held the key' }))
+		if (capture.reason !== '') meta.append(element({ tag: 'span', text: capture.reason }))
+		meta.append(element({ tag: 'span', text: when({ at: capture.at }) }))
+		body.append(words, meta)
+
+		const controls = element({ tag: 'div', className: 'controls' })
+		if (capture.text !== '') {
+			controls.append(copyButton({ text: capture.text }))
+			const again = element({ tag: 'button', className: 'icon' })
+			// Back through the router: a phrase runs its command again, anything else reaches Claude.
+			again.title = capture.route === 'command' ? 'Run it again' : 'Send it to Claude'
+			again.append(icon({ name: capture.route === 'command' ? 'play' : 'sparkle' }))
+			again.addEventListener('click', () => send({ input: { type: 'again', text: capture.text } }))
+			controls.append(again)
+		}
+		const isArmed = armedCapture === capture.at
+		const forget = element({ tag: 'button', className: isArmed ? 'icon armed' : 'icon' })
+		// Armed, it says so in words: a trash icon that means it this time looks exactly like one that does not.
+		forget.title = isArmed ? 'Click again to forget it' : 'Forget this'
+		forget.append(icon({ name: 'trash' }))
+		forget.addEventListener('click', () => {
+			if (armedCapture === capture.at) {
+				armedCapture = null
+				send({ input: { type: 'forgetCapture', at: capture.at } })
+				return
+			}
+			armedCapture = capture.at
+			drawCaptures()
 			setTimeout(() => {
-				copy.textContent = ''
-				copy.append(icon({ name: 'copy' }))
-			}, 1_200)
+				if (armedCapture !== capture.at) return
+				armedCapture = null
+				drawCaptures()
+			}, 3_000)
 		})
-		item.append(body, copy)
+		controls.append(forget)
+		item.append(body, controls)
 		list.append(item)
 	}
 }
@@ -644,6 +735,11 @@ window.bolSettings.onEvent((event) => {
 			armed = null
 			drawMemories()
 			break
+		case 'captures':
+			captures = event.items
+			armedCapture = null
+			drawCaptures()
+			break
 		case 'prompts':
 			drawPrompts({ event })
 			break
@@ -957,6 +1053,40 @@ $<HTMLButtonElement>('open-sound').addEventListener('click', () => send({ input:
 $<HTMLButtonElement>('open-memory').addEventListener('click', () => send({ input: { type: 'open', what: 'memory' } }))
 $<HTMLButtonElement>('refresh-memories').addEventListener('click', () => send({ input: { type: 'memories' } }))
 $<HTMLButtonElement>('clear-dictations').addEventListener('click', () => send({ input: { type: 'clearDictations' } }))
+
+// History ─────────────────────────────────────────────────────────────────────
+
+$<HTMLInputElement>('history-search').addEventListener('input', () => drawCaptures())
+$<HTMLButtonElement>('refresh-history').addEventListener('click', () => send({ input: { type: 'captures' } }))
+$<HTMLButtonElement>('open-captures').addEventListener('click', () => send({ input: { type: 'open', what: 'captures' } }))
+for (const button of document.querySelectorAll<HTMLButtonElement>('#history-filters button')) {
+	button.addEventListener('click', () => {
+		historyFilter = button.dataset['filter'] ?? 'all'
+		for (const other of document.querySelectorAll<HTMLButtonElement>('#history-filters button')) {
+			other.setAttribute('aria-pressed', String(other === button))
+		}
+		drawCaptures()
+	})
+}
+
+/** Clearing throws away the only copy of everything said, so it asks twice. */
+let isClearArmed = false
+const clearHistory = $<HTMLButtonElement>('clear-history')
+clearHistory.addEventListener('click', () => {
+	if (isClearArmed) {
+		isClearArmed = false
+		clearHistory.textContent = 'Clear'
+		send({ input: { type: 'clearCaptures' } })
+		return
+	}
+	isClearArmed = true
+	clearHistory.textContent = 'Clear everything?'
+	setTimeout(() => {
+		if (!isClearArmed) return
+		isClearArmed = false
+		clearHistory.textContent = 'Clear'
+	}, 3_000)
+})
 $<HTMLButtonElement>('new-conversation').addEventListener('click', () =>
 	send({ input: { type: 'brain', action: 'reset' } }),
 )
