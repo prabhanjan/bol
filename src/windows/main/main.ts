@@ -28,6 +28,7 @@ import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogi
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { logCapture } from './captures'
 import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type Command } from './commands'
+import { deliverText } from './deliver'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction } from './control'
@@ -74,11 +75,21 @@ const RESTART_DELAY_MS = 2_000
 /** If the recognizer never sends its last words, go with what we already heard. */
 const FLUSH_GIVE_UP_MS = 3_000
 /**
- * What the bar does with a capture nothing else has claimed. Not a setting yet: dictating from the bar
- * needs a window that does not take focus, or there is nothing left to paste into. That is Phase 3 of
- * docs/voice-routing.md, and it is what turns this into the default-route setting.
+ * What a capture nothing else has claimed is for. Speaking is dictation: the words are the point, and
+ * they cost nothing against the plan. Typing into the bar is asking: you are already at a keyboard, so
+ * putting words through it to get the same words back would be a strange thing to want -- and it leaves
+ * Claude reachable without a route key, which is still Phase 3 of docs/voice-routing.md. Neither is a
+ * setting yet; that is the same phase.
  */
-const BAR_ROUTE: RouteName = 'ask'
+const SPOKEN_ROUTE: RouteName = 'dictate'
+const TYPED_ROUTE: RouteName = 'ask'
+/** Let the bar's window finish going away before Ctrl+V, or the paste arrives before the focus does. */
+const FOCUS_SETTLE_MS = 120
+/**
+ * The longest the bar will wait to find out what it is taking the keyboard from. Past this it opens
+ * anyway: being slow to appear is worse than dictation falling back to the clipboard this once.
+ */
+const FRONT_WINDOW_BUDGET_MS = 400
 
 type State = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -117,6 +128,11 @@ let hideTimer: NodeJS.Timeout | null = null
 let heard = { final: '', interim: '' }
 /** How much of this capture held speech, so a trigger nobody spoke into can be dropped in silence. */
 let activity: VoiceActivity | null = null
+/**
+ * The window that had the keyboard when the bar opened, so dictation has somewhere to paste. Read before
+ * the bar shows, because once it is up the window with the keyboard is the bar.
+ */
+let wasInFront: number | null = null
 /** Rises with every request, so the brain can tell which one an answer belongs to. */
 let seq = 0
 /** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
@@ -447,6 +463,19 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 
 // Listening ───────────────────────────────────────────────────────────────────
 
+/** Whatever `of` resolves to, or null if it takes longer than `ms`. The promise is left to finish alone. */
+function within<T>({ ms, of }: { ms: number; of: Promise<T> }): Promise<T | null> {
+	return Promise.race([of, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
+}
+
+/**
+ * Start the control helper before anything needs it. Its first request pays for a PowerShell start and a
+ * C# compile, and the first thing to want one is the bar, which has to open now and not in a second.
+ */
+function warmControl() {
+	void control.frontWindow().catch(() => {})
+}
+
 function spokenText(): string {
 	return [heard.final, heard.interim]
 		.filter((part) => part !== '')
@@ -462,6 +491,10 @@ async function openBar() {
 		if (state === 'listening') submit()
 		return
 	}
+	// Who to give the keyboard back to, asked while they still have it — so it has to be asked before the
+	// bar shows, and the bar must not wait around for the answer. A cold helper is a PowerShell start and a
+	// C# compile; `warmControl` pays that at launch, and this is the backstop if it has not finished.
+	wasInFront = await within({ ms: FRONT_WINDOW_BUDGET_MS, of: control.frontWindow() })
 	placeWindow()
 	window?.show()
 	window?.focus()
@@ -538,7 +571,7 @@ function finishListening() {
 	const decision = route({
 		capture,
 		gates: gatesFrom({ config }),
-		defaultRoute: BAR_ROUTE,
+		defaultRoute: SPOKEN_ROUTE,
 		commands: phrasesOf({ commands }),
 	})
 	logCapture({ capture, decision, source: 'bar', speech })
@@ -558,6 +591,10 @@ function finishListening() {
  * you set up yourself costs nothing and answers immediately.
  */
 function act({ decision, commands }: { decision: Decision; commands: Command[] }) {
+	if (decision.route === 'dictate') {
+		void dictate({ text: decision.text })
+		return
+	}
 	if (decision.route !== 'command') {
 		brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
 		return
@@ -575,6 +612,40 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 		else send({ event: { type: 'activity', text: message } })
 		hideBarSoon()
 	})
+}
+
+/**
+ * The bar's own dictation. Three steps, in this order for a reason each.
+ *
+ * The clipboard is written first, so the words exist somewhere other than Bol's memory before anything
+ * can go wrong. Then the keyboard goes back to whatever had it, which Windows only allows while Bol is
+ * still the window in front -- so it is asked for before the bar is hidden, not after. Only then does the
+ * paste go out.
+ *
+ * If any of that fails, the words are on the clipboard and the bar says so. That is the floor this is
+ * built to: a capture can end up somewhere useless, but it can never end up nowhere.
+ */
+async function dictate({ text }: { text: string }) {
+	clipboard.writeText(text)
+	const target = wasInFront
+	wasInFront = null
+	const isBack = target == null ? false : await control.activate({ window: target })
+	hideBar()
+	if (!isBack) {
+		// Nothing to paste into: Windows refused, or the bar was opened with nothing else in front.
+		log({ msg: `dictated to the clipboard: ${text}` })
+		return
+	}
+	try {
+		await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
+		await deliverText({ text, control, delivery: config.dictationDelivery, keepsClipboard: true })
+		log({ msg: `dictated: ${text}` })
+	} catch (e) {
+		log({ msg: `bar: could not paste (${e})` })
+		window?.show()
+		send({ event: { type: 'error', message: 'Bol could not paste that. It is on the clipboard.' } })
+		hideBarSoon()
+	}
 }
 
 /** Escape: stop whatever is happening and put the bar away. */
@@ -876,7 +947,7 @@ function ask({ text }: { text: string }) {
 	const decision = route({
 		capture,
 		gates: gatesFrom({ config }),
-		defaultRoute: BAR_ROUTE,
+		defaultRoute: TYPED_ROUTE,
 		commands: phrasesOf({ commands }),
 	})
 	logCapture({ capture, decision, source: 'bar', speech: NO_SPEECH })
@@ -1057,6 +1128,7 @@ if (!app.requestSingleInstanceLock()) {
 		startBrain()
 		startDictation()
 		registerHotkeys()
+		warmControl()
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
 		const said = process.argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)

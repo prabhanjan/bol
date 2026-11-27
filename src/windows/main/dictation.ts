@@ -13,6 +13,7 @@ import { logCapture } from './captures'
 import { accessToken, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, type Config } from './config'
 import type { Control } from './control'
+import { deliverText } from './deliver'
 import { HERE } from './here'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
@@ -25,8 +26,6 @@ import { VoiceActivity } from './voice-activity'
 const SETTLE_MS = 140
 /** How long to wait for the recognizer's last words after the key is released. */
 const FLUSH_TIMEOUT_MS = 2_500
-/** Give the pasted text a moment to arrive before putting the old clipboard back. */
-const CLIPBOARD_RESTORE_MS = 400
 
 export type DictationPhase = 'idle' | 'listening' | 'working' | 'error'
 
@@ -219,7 +218,13 @@ export class Dictation {
 		this.options.onPhase({ phase: 'working', text: spoken })
 		try {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
-			await this.deliver({ text: spoken })
+			// The hold already put the keyboard where it belongs, so the old clipboard goes back afterwards.
+			await deliverText({
+				text: spoken,
+				control: this.options.control,
+				delivery: config.dictationDelivery,
+				keepsClipboard: false,
+			})
 			void appendFile(
 				DICTATION_FILE,
 				JSON.stringify({ at: new Date().toISOString(), text: spoken }) + '\n',
@@ -237,30 +242,6 @@ export class Dictation {
 		} finally {
 			this.isDelivering = false
 		}
-	}
-
-	/**
-	 * Through the clipboard and Ctrl+V, which is instant and works in every app, with the old clipboard put
-	 * back afterwards — or typed out, for people who would rather Bol never touched the clipboard.
-	 */
-	private async deliver({ text }: { text: string }) {
-		if (this.options.config().dictationDelivery === 'type') {
-			const typed = await this.options.control.run({ action: { name: 'type', text } })
-			if (typed.isError) throw new Error(typed.text)
-			return
-		}
-		const kept = await clipboard.readText()
-		clipboard.writeText(text)
-		const pasted = await this.options.control.run({
-			action: { name: 'key', text: 'ctrl+v' },
-		})
-		setTimeout(() => {
-			// Only put the old clipboard back if nothing else has claimed it since.
-			void Promise.resolve(clipboard.readText()).then((now) => {
-				if (now === text) clipboard.writeText(kept)
-			})
-		}, CLIPBOARD_RESTORE_MS)
-		if (pasted.isError) throw new Error(pasted.text)
 	}
 
 	/** PCM from the window, while dictation is the one listening. */

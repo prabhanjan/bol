@@ -62,6 +62,7 @@ public static class BolInput {
 	[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
 	[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 	[DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+	[DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
 
 	const uint MOUSE = 0, KEYBOARD = 1;
 	const uint MOVE = 0x0001, ABSOLUTE = 0x8000, VIRTUALDESK = 0x4000, WHEEL = 0x0800, HWHEEL = 0x1000;
@@ -84,8 +85,17 @@ public static class BolInput {
 		uint processId; GetWindowThreadProcessId(window, out processId);
 		Rect rect; GetWindowRect(window, out rect);
 		return new object[] {
-			title.ToString(), (int)processId, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+			title.ToString(), (int)processId, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
+			window.ToInt64()
 		};
+	}
+
+	/**
+	 * Hand the keyboard back to a window. Windows only allows this from whichever process owns the
+	 * foreground, so it has to be asked for while Bol is still in front -- not after its window is gone.
+	 */
+	public static bool Activate(long handle) {
+		return SetForegroundWindow(new IntPtr(handle));
 	}
 
 	static void Send(Input[] inputs) {
@@ -293,7 +303,11 @@ function Invoke-Request($request) {
 			return @{
 				title = [string]$info[0]; process = $name
 				left = [int]$info[2]; top = [int]$info[3]; width = [int]$info[4]; height = [int]$info[5]
+				window = [long]$info[6]
 			}
+		}
+		'activate' {
+			return @{ ok = [BolInput]::Activate([long]$request.window) }
 		}
 		'displays' {
 			$screens = @([System.Windows.Forms.Screen]::AllScreens | ForEach-Object {

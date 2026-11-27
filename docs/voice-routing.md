@@ -111,6 +111,20 @@ Two ways out:
 
 Swallowing matters: without it your `T` reaches the document as well as Bol.
 
+**Correction, Phase 2.5 (shipped).** (a) is not the dead end this said. The `SetForegroundWindow`
+restriction is *exactly* the case Bol is in: at the moment it asks, Bol's bar **is** the foreground
+process, so Windows permits the handoff — no workaround, no attached input threads. The ordering is the
+whole trick: ask while the bar is still showing, and hide it afterwards. Hide first and the request is
+refused, because by then Bol is nobody.
+
+So the default route did not have to wait for (b) at all. Speaking into the bar now dictates, and the
+floor underneath it is the clipboard, written before anything is pressed — a paste that lands nowhere
+costs nothing, because the words are still somewhere you can reach. What it had to wait for was writing
+this down: that a capture can end up somewhere useless but must never end up nowhere.
+
+(b) is still the answer for **R3**, and only for R3: a window without focus is the only way to see a plain
+`keydown` and swallow it. The default route was never the part that needed it.
+
 One conflict to know about. `dictation-hotkey.ps1` deliberately treats Right Ctrl plus any key as a
 shortcut and throws the utterance away, so that Right Ctrl+C is not a sentence. Route keys cannot work
 during a *held* dictation without punching a hole in that rule — and they do not need to, because the
@@ -135,9 +149,10 @@ Whatever followed the matched phrase is available as `{{rest}}`, which is what t
 into one command with an argument instead of twenty commands — and it keeps the capitals it was said with,
 because a task called "Buy milk at Tesco" should not arrive lowercased.
 
-`text` (paste a snippet) and `hotkey` (send keys) are deliberately **not** built yet. Both deliver into
-whatever has focus, and the bar has focus, so they would land in Bol. They arrive with Phase 3, for the
-same reason the default route does. `http` waits for Phase 5, where the credential store arrives with it.
+`text` (paste a snippet) and `hotkey` (send keys) are not built yet. Both deliver into whatever has focus,
+and the bar has focus, so they would land in Bol. Phase 2.5 removed the obstacle rather than the work:
+they can now use the same handing-back of the keyboard that the default route does, which makes them a
+small job rather than a blocked one. `http` waits for Phase 5, where the credential store arrives with it.
 
 Into a `run`, `{{rest}}` is substituted as a **PowerShell single-quoted literal**, never spliced raw: the
 template writes `New-Item {{rest}}`, not `New-Item "{{rest}}"`, and what was said can only ever be one
@@ -399,6 +414,18 @@ Each one is shippable on its own.
    usually still valid JSON: `"C:\bin"` parses to a backspace followed by "in", silently. The loader now
    rejects control characters in a path or a command line and says why.
 
+2.5. **R1 the default route.** ✅ Speaking into the bar dictates; typing into it still asks, which is what
+   keeps Claude reachable before there is a route key to reach it by. The clipboard is written first and
+   the keyboard is handed back with `SetForegroundWindow` while Bol is still in front — see the correction
+   under R1, which is where this phase came from: the obstacle was real and the way round it was not the
+   one this document had picked.
+
+   It took a lost dictation to find. The bar had defaulted to `ask` since Phase 0 — deliberately, so that
+   turning the default round would not leave Claude unreachable — and a sentence meant for a text box went
+   to the model instead, which answered and left the words nowhere. They were recoverable only because
+   Phase 0 logs every transcript to `captures.jsonl`. That is the argument for the log, made better than
+   any reasoning about it could: a capture is the one thing in this system nobody can produce a second time.
+
 3. **R3 route keys,** which is where the keyboard hook arrives, together with the task endpoint and the
    memory formatter behind them.
 4. **R5 per-route bindings.**
@@ -416,6 +443,11 @@ Each one is shippable on its own.
 - **The decision API is TypeSafe's Jev**, called directly over HTTP, thresholded on a companion `noul`
   question, with the key in `safeStorage`.
 - **Not the direct Messages API.** Persistent 429 on the subscription token.
+- **Spoken is dictation, typed is a question.** Two defaults, not one, until the route keys land. A
+  keyboard is already in your hands when you type into Bol, so words put through it to come back out
+  unchanged would be a strange thing to want.
+- **The clipboard is the floor under every delivery,** written before any key is pressed, and the bar
+  leaves the words there rather than restoring what was there before.
 
 ## Still open
 

@@ -201,6 +201,12 @@ describe('spoken commands', () => {
 		expect(decision.reason).toBe('the phrase "add task"')
 	})
 
+	test('a command still beats dictation as the default', () => {
+		// The bar dictates by default now, which must not quietly turn every command into typed words.
+		const capture = spoken({ text: 'open hosts' })
+		expect(decide({ capture, commands: COMMANDS, defaultRoute: 'dictate' }).route).toBe('command')
+	})
+
 	test('a capture started for dictation is never a command', () => {
 		// You have to be able to dictate the words "open hosts file" into a document.
 		const capture = spoken({ text: 'open hosts file', startedAs: 'dictate' })

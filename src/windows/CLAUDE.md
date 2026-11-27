@@ -8,6 +8,7 @@ main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
 main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
 main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json)
+main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
@@ -86,13 +87,22 @@ the plan and explains why the order is that way round.
   floor, so a floor-relative threshold counted half of a quiet room as speech and "Mhm." reached the brain
   and cost a turn. Both measurements are in `captures.jsonl` for exactly this reason: set a gate from
   numbers, never from an intuition about what a microphone does.
-- The bar's own route is still `ask` and the default is not a setting yet. Dictating from the bar needs a
-  window that does not take focus, or there is nothing left to paste into.
+- Speaking into the bar dictates; typing into it asks. Neither is a setting yet (Phase 3), and the split
+  is what keeps Claude reachable with no route key to reach it by: you are at a keyboard already, so words
+  typed into Bol are meant for Bol, and words spoken into it are meant for wherever you were.
+- The bar dictates by handing the keyboard back, not by refusing to take it. `control.frontWindow()` is
+  read before the bar shows and `control.activate()` gives focus to that window afterwards — which Windows
+  only permits while Bol is the window in front, so it must happen *before* the bar is hidden.
+- The clipboard is written before anything is pressed, every time (`deliver.ts`). A paste can fail for
+  reasons Bol cannot see, and the words were spoken once. Dictation puts the old clipboard back afterwards
+  because it typed into the box you were already in; the bar leaves the words on the clipboard, because it
+  cannot be as sure its paste landed anywhere.
 - A spoken command only beats the default; it never beats what a capture was started for. Hold the
   dictation key and "open the hosts file" is three words you typed, not a command, which is the only way
   dictating those words can work at all.
 - `--say` goes through the router too, as a typed capture, so a phrase works from the command line and the
-  audio gates stay out of its way. It is also how commands get tested without a microphone.
+  audio gates stay out of its way. It is also how commands get tested without a microphone — and being
+  typed, it asks rather than dictates.
 
 Two Windows traps, both found the hard way, both now guarded:
 

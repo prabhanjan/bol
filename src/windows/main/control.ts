@@ -125,6 +125,29 @@ export class Control {
 		})
 	}
 
+	// Focus ─────────────────────────────────────────────────────────────────────
+
+	/**
+	 * Which window has the keyboard right now, as a handle to give back to `activate` later. Read before
+	 * Bol shows a window of its own, because by the time Bol is in front the answer is Bol.
+	 */
+	async frontWindow(): Promise<number | null> {
+		const front = await this.ask({ request: { name: 'foreground' } })
+		const handle = Number(front['window'] ?? 0)
+		return Number.isFinite(handle) && handle !== 0 ? handle : null
+	}
+
+	/**
+	 * Give the keyboard back to a window `frontWindow` returned. Windows only permits this from whichever
+	 * process is in front, so it must be asked for while Bol's own window is still showing: hide first and
+	 * the request is refused. False means Windows said no, which is not an error — it is a paste that has
+	 * nowhere to go, and the caller is expected to have somewhere else to put the text.
+	 */
+	async activate({ window }: { window: number }): Promise<boolean> {
+		const reply = await this.ask({ request: { name: 'activate', window } })
+		return reply['ok'] === true
+	}
+
 	// Screens ───────────────────────────────────────────────────────────────────
 
 	private async readDisplays(): Promise<Display[]> {
