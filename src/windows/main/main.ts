@@ -27,7 +27,8 @@ import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { logCapture } from './captures'
-import { route, type Capture, type RouteName } from './router'
+import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type Command } from './commands'
+import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction } from './control'
 import { Dictation } from './dictation'
@@ -52,6 +53,8 @@ import * as mcp from './mcp-config'
 import { log } from './log'
 import {
 	BOL_DIR,
+	CAPTURES_FILE,
+	COMMANDS_FILE,
 	CONFIG_FILE,
 	DICTATION_FILE,
 	LOG_FILE,
@@ -273,7 +276,15 @@ function sendSettingsConfig() {
 			refusedHotkeys,
 			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
 			version: bolVersion(),
-			files: { config: CONFIG_FILE, memory: MEMORY_DIR, log: LOG_FILE, mcp: MCP_FILE, prompt: PROMPT_FILE },
+			files: {
+				config: CONFIG_FILE,
+				memory: MEMORY_DIR,
+				log: LOG_FILE,
+				mcp: MCP_FILE,
+				prompt: PROMPT_FILE,
+				commands: COMMANDS_FILE,
+				captures: CAPTURES_FILE,
+			},
 			workspaceDefault: WORKSPACE_DIR,
 			home: homedir(),
 		},
@@ -354,6 +365,23 @@ async function sendPrompts() {
 
 function sendSkills() {
 	sendSettings({ event: { type: 'skills', skills } })
+}
+
+/** Read from the file each time, so a command edited by hand shows up without a restart. */
+function sendCommands() {
+	const { list, error } = readCommands()
+	sendSettings({
+		event: {
+			type: 'commands',
+			items: list.map((command) => ({
+				name: command.name,
+				say: command.say,
+				does: describe({ command }),
+				needsConfirmation: needsConfirmation({ command }),
+			})),
+			error,
+		},
+	})
 }
 
 /** The file and what the brain makes of it, together: a row is only honest with both halves. */
@@ -506,7 +534,13 @@ function finishListening() {
 		longestRunMs: speech.longestRunMs,
 		startedAs: null,
 	}
-	const decision = route({ capture, gates: gatesFrom({ config }), defaultRoute: BAR_ROUTE })
+	const { list: commands } = readCommands()
+	const decision = route({
+		capture,
+		gates: gatesFrom({ config }),
+		defaultRoute: BAR_ROUTE,
+		commands: phrasesOf({ commands }),
+	})
 	logCapture({ capture, decision, source: 'bar', speech })
 	if (decision.route === 'discard') {
 		// Quietly: a trigger nobody spoke into should feel like nothing happened, because nothing did.
@@ -516,7 +550,31 @@ function finishListening() {
 	}
 	log({ msg: `heard: ${decision.text} → ${decision.route} (${decision.reason})` })
 	send({ event: { type: 'transcript', text: decision.text, isFinal: true } })
-	brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
+	act({ decision, commands })
+}
+
+/**
+ * What a decision does. The command half never reaches the brain, which is the whole point of it: a phrase
+ * you set up yourself costs nothing and answers immediately.
+ */
+function act({ decision, commands }: { decision: Decision; commands: Command[] }) {
+	if (decision.route !== 'command') {
+		brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
+		return
+	}
+	const command = commands.find((one) => one.name === decision.command)
+	if (command == null) {
+		// Only reachable if the file changed between the match and here.
+		send({ event: { type: 'error', message: `There is no command called ${decision.command}.` } })
+		hideBarSoon()
+		return
+	}
+	void runCommand({ command, argument: decision.argument ?? '' }).then(({ isError, message }) => {
+		// Shown, not spoken: nobody wants a file path read out to them.
+		if (isError) send({ event: { type: 'error', message } })
+		else send({ event: { type: 'activity', text: message } })
+		hideBarSoon()
+	})
 }
 
 /** Escape: stop whatever is happening and put the bar away. */
@@ -808,12 +866,29 @@ function ask({ text }: { text: string }) {
 	window?.show()
 	listening?.cancel()
 	listening = null
+	activity = null
 	heard = { final: '', interim: '' }
 	generation++
+	// Through the router like anything else, so `--say "open hosts"` runs the command rather than asking
+	// Claude to. Typed, so the gates that guard against a stray trigger stay out of the way.
+	const capture: Capture = { text, capturedMs: 0, voicedMs: 0, longestRunMs: 0, startedAs: null, isTyped: true }
+	const { list: commands } = readCommands()
+	const decision = route({
+		capture,
+		gates: gatesFrom({ config }),
+		defaultRoute: BAR_ROUTE,
+		commands: phrasesOf({ commands }),
+	})
+	logCapture({ capture, decision, source: 'bar', speech: NO_SPEECH })
+	if (decision.route === 'discard') {
+		log({ msg: `asked: nothing to do (${decision.reason})` })
+		hideBar()
+		return
+	}
 	setState({ next: 'thinking' })
-	send({ event: { type: 'transcript', text, isFinal: true } })
-	log({ msg: `asked: ${text}` })
-	brain?.send({ command: { type: 'say', text, seq: ++seq } })
+	send({ event: { type: 'transcript', text: decision.text, isFinal: true } })
+	log({ msg: `asked: ${decision.text} → ${decision.route} (${decision.reason})` })
+	act({ decision, commands })
 }
 
 /**
@@ -886,6 +961,8 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 						config: CONFIG_FILE,
 						folder: BOL_DIR,
 						prompt: PROMPT_FILE,
+						commands: COMMANDS_FILE,
+						captures: CAPTURES_FILE,
 					}[
 						input.what
 					],
@@ -952,6 +1029,9 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			signingIn.add(input.name)
 			brain?.send({ command: { type: 'mcpSignIn', name: input.name } })
 			void sendMcp()
+			break
+		case 'commands':
+			sendCommands()
 			break
 		case 'health':
 			runHealth()

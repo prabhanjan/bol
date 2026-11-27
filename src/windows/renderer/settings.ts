@@ -4,6 +4,7 @@
 
 import type { Config } from '../main/config'
 import type {
+	CommandItem,
 	DictationRecord,
 	McpServerStatus,
 	MemoryItem,
@@ -484,6 +485,36 @@ let isShowingAllSkills = false
 /** How many skills a card shows before it offers the rest. */
 const SKILLS_SHOWN = 6
 
+// Spoken commands ─────────────────────────────────────────────────────────────
+
+let commands: { items: CommandItem[]; error: string | null } = { items: [], error: null }
+
+function drawCommands() {
+	const card = $('commands')
+	card.textContent = ''
+	if (commands.error != null) {
+		card.append(element({ tag: 'div', className: 'warning', text: commands.error }))
+		return
+	}
+	if (commands.items.length === 0) {
+		card.append(emptyNote({ text: 'No commands yet. Open the file to add one.' }))
+		return
+	}
+	for (const command of commands.items) {
+		const item = element({ tag: 'div', className: 'item' })
+		const body = element({ tag: 'div', className: 'body' })
+		body.append(element({ tag: 'b', text: command.name }))
+		body.append(element({ tag: 'span', text: command.does }))
+		// The phrases are the whole point of the row: they are what you have to remember to say.
+		const phrases = element({ tag: 'div', className: 'phrases' })
+		for (const said of command.say) phrases.append(element({ tag: 'kbd', text: said }))
+		if (command.needsConfirmation) phrases.append(element({ tag: 'span', text: 'asks first' }))
+		body.append(phrases)
+		item.append(icon({ name: 'terminal' }), body)
+		card.append(item)
+	}
+}
+
 function drawSkills() {
 	const card = $('skills')
 	card.textContent = ''
@@ -624,6 +655,10 @@ window.bolSettings.onEvent((event) => {
 			mcp = event
 			armedServer = null
 			drawMcp()
+			break
+		case 'commands':
+			commands = { items: event.items, error: event.error }
+			drawCommands()
 			break
 		case 'health':
 			drawHealth({ event })
@@ -952,6 +987,10 @@ $<HTMLButtonElement>('prompt-apply').addEventListener('click', () =>
 	send({ input: { type: 'applyPrompt', text: promptField.value } }),
 )
 
+$<HTMLButtonElement>('refresh-commands').addEventListener('click', () => send({ input: { type: 'commands' } }))
+$<HTMLButtonElement>('open-commands-file').addEventListener('click', () =>
+	send({ input: { type: 'open', what: 'commands' } }),
+)
 $<HTMLButtonElement>('refresh-mcp').addEventListener('click', () => send({ input: { type: 'mcp' } }))
 $<HTMLButtonElement>('open-mcp-file').addEventListener('click', () => send({ input: { type: 'open', what: 'mcp' } }))
 $<HTMLButtonElement>('mcp-add').addEventListener('click', () => $('mcp-paste').classList.add('is-shown'))
@@ -982,4 +1021,4 @@ setInterval(() => {
 setInterval(() => send({ input: { type: 'plan' } }), USAGE_REFRESH_MS)
 send({ input: { type: 'ready' } })
 // The Assistant pane is the one that opens, so everything on it is asked for at once.
-for (const type of ['plan', 'prompts', 'skills', 'mcp', 'health'] as const) send({ input: { type } })
+for (const type of ['plan', 'prompts', 'skills', 'mcp', 'health', 'commands'] as const) send({ input: { type } })

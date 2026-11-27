@@ -205,7 +205,9 @@ export class Dictation {
 			startedAs: 'dictate',
 		}
 		const config = this.options.config()
-		const decision = route({ capture, gates: gatesFrom({ config }), defaultRoute: 'dictate' })
+		// No commands here: a hold is already a decision, and `startedAs` settles it before the phrases are
+		// looked at, so there is nothing for a list to do but cost a file read.
+		const decision = route({ capture, gates: gatesFrom({ config }), defaultRoute: 'dictate', commands: [] })
 		logCapture({ capture, decision, source: 'dictation', speech })
 		if (decision.route !== 'dictate') {
 			log({ msg: `dictation: nothing typed (${decision.reason})` })

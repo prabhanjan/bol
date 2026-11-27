@@ -9,7 +9,10 @@
 // order is the design: docs/voice-routing.md explains why it is this way round.
 
 /** Where a capture can end up. The rest of docs/voice-routing.md's routes arrive with their phases. */
-export type RouteName = 'discard' | 'dictate' | 'ask'
+export type RouteName = 'discard' | 'dictate' | 'ask' | 'command'
+
+/** As much of a command as the router needs to know: what it is called and what you say to reach it. */
+export type CommandPhrases = { name: string; say: string[] }
 
 export type Capture = {
 	/** What the recognizer finally heard. */
@@ -23,6 +26,11 @@ export type Capture = {
 	 * already the choice; the bar leaves it null and takes the default.
 	 */
 	startedAs: RouteName | null
+	/**
+	 * Typed rather than spoken (`--say`, and the tray). There is no audio to measure and nobody mistypes a
+	 * sentence by brushing a key, so the gates that guard against a stray trigger do not apply to it.
+	 */
+	isTyped?: boolean
 }
 
 /** How much has to be there before a capture is worth acting on. All of them are settings. */
@@ -36,6 +44,10 @@ export type Decision = {
 	route: RouteName
 	/** The transcript as the route should receive it. */
 	text: string
+	/** Which command to run, when the route is `command`. */
+	command?: string
+	/** Whatever was said after the matched phrase, in the words the speaker used. */
+	argument?: string
 	/** Why this route won: what the log says and what Settings will show. */
 	reason: string
 }
@@ -77,36 +89,125 @@ export function normalise({ text }: { text: string }): string {
 		.trim()
 }
 
+/** Phrases shorter than this must match exactly: "task" and "tasks" are too close to guess between. */
+const EXACT_UNDER = 8
+/** One character of slack per this many, because a recognizer spells the same phrase two ways. */
+const SLACK_PER = 8
+
+/**
+ * How far apart two strings are, in single-character edits, giving up as soon as it passes `limit`. That
+ * is all the answer anyone here needs, and stopping early keeps a long transcript cheap.
+ */
+function distance({ one, two, limit }: { one: string; two: string; limit: number }): number {
+	if (Math.abs(one.length - two.length) > limit) return limit + 1
+	let previous = Array.from({ length: two.length + 1 }, (_unused, at) => at)
+	for (let a = 1; a <= one.length; a++) {
+		const row = [a]
+		let best = a
+		for (let b = 1; b <= two.length; b++) {
+			const cost = one[a - 1] === two[b - 1] ? 0 : 1
+			row.push(Math.min(previous[b]! + 1, row[b - 1]! + 1, previous[b - 1]! + cost))
+			best = Math.min(best, row[b]!)
+		}
+		if (best > limit) return limit + 1
+		previous = row
+	}
+	return previous[two.length]!
+}
+
+/**
+ * The transcript as normalised words, each remembering the whitespace-separated token it came from, so the
+ * words after a matched phrase can be handed on exactly as they were said -- capitals, punctuation and all.
+ * A task called "Buy milk at Tesco" should not arrive as "buy milk at tesco".
+ */
+function wordsOf({ tokens }: { tokens: string[] }): { word: string; token: number }[] {
+	const words: { word: string; token: number }[] = []
+	tokens.forEach((token, index) => {
+		for (const word of normalise({ text: token }).split(' ')) {
+			if (word !== '') words.push({ word, token: index })
+		}
+	})
+	return words
+}
+
+export type Match = { name: string; phrase: string; argument: string }
+
+/** The command whose phrase opens what was said, if any. The longest phrase that fits wins. */
+export function matchCommand({ text, commands }: { text: string; commands: CommandPhrases[] }): Match | null {
+	const tokens = text.split(/\s+/).filter((token) => token !== '')
+	const words = wordsOf({ tokens })
+	let best: Match | null = null
+	for (const command of commands) {
+		for (const said of command.say) {
+			const phrase = normalise({ text: said })
+			if (phrase === '') continue
+			const count = phrase.split(' ').length
+			if (count > words.length) continue
+			// "open hosts file" beats "open hosts", so a shorter phrase never displaces a longer one.
+			if (best != null && best.phrase.length >= phrase.length) continue
+			const candidate = words
+				.slice(0, count)
+				.map((word) => word.word)
+				.join(' ')
+			const limit = phrase.length < EXACT_UNDER ? 0 : Math.floor(phrase.length / SLACK_PER)
+			if (distance({ one: candidate, two: phrase, limit }) > limit) continue
+			const rest = words[count]?.token ?? tokens.length
+			best = { name: command.name, phrase, argument: tokens.slice(rest).join(' ') }
+		}
+	}
+	return best
+}
+
 export function route({
 	capture,
 	gates,
 	defaultRoute,
+	commands,
 }: {
 	capture: Capture
 	gates: Gates
 	defaultRoute: RouteName
+	commands: CommandPhrases[]
 }): Decision {
 	const text = capture.text.trim()
 	const words = normalise({ text })
 	const discard = ({ reason }: { reason: string }): Decision => ({ route: 'discard', text, reason })
 
 	// 1. Nothing worth acting on. The audio is checked before the words, because a transcript can read
-	//    perfectly well and still be the recognizer's best guess at a cough.
+	//    perfectly well and still be the recognizer's best guess at a cough. A typed request skips all of
+	//    it but the empty check: there is no audio to judge, and nobody types a sentence by accident.
 	if (words === '') return discard({ reason: 'nothing was heard' })
-	if (capture.capturedMs < gates.minimumCaptureMs) return discard({ reason: 'too short to be speech' })
-	if (capture.voicedMs < gates.minimumVoicedMs) return discard({ reason: 'no voice in the capture' })
-	if (capture.longestRunMs < gates.minimumRunMs) return discard({ reason: 'a noise, not a word' })
-	if (MARKER.test(text)) return discard({ reason: 'the recognizer heard silence' })
-	if (FILLERS.has(words) && capture.voicedMs < FILLER_VOICED_MS) {
-		return discard({ reason: 'a filler word on almost no voice' })
+	if (capture.isTyped !== true) {
+		if (capture.capturedMs < gates.minimumCaptureMs) return discard({ reason: 'too short to be speech' })
+		if (capture.voicedMs < gates.minimumVoicedMs) return discard({ reason: 'no voice in the capture' })
+		if (capture.longestRunMs < gates.minimumRunMs) return discard({ reason: 'a noise, not a word' })
+		if (MARKER.test(text)) return discard({ reason: 'the recognizer heard silence' })
+		if (FILLERS.has(words) && capture.voicedMs < FILLER_VOICED_MS) {
+			return discard({ reason: 'a filler word on almost no voice' })
+		}
 	}
 
-	// 2. A route key pressed during the capture, 3. a spoken command, 4. Jev. Their phases add them here.
+	// 2. A route key pressed during the capture. Its phase adds it here.
 
-	// 5. What the capture was started for, when the binding or the key said.
+	// 3. What the capture was started for. Holding the dictation key is a decision already made, so it
+	//    comes before the phrases: otherwise you could never dictate the words "open the hosts file".
 	if (capture.startedAs != null) {
 		return { route: capture.startedAs, text, reason: 'what this capture was started for' }
 	}
+
+	// 4. A command phrase at the start of what was said, with the rest of it as the argument.
+	const matched = matchCommand({ text, commands })
+	if (matched != null) {
+		return {
+			route: 'command',
+			text,
+			command: matched.name,
+			argument: matched.argument,
+			reason: `the phrase "${matched.phrase}"`,
+		}
+	}
+
+	// 5. Jev, when it is the router. Its phase adds it here.
 
 	// 6. Otherwise the default.
 	return { route: defaultRoute, text, reason: 'the default route' }

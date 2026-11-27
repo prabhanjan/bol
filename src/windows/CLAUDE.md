@@ -7,6 +7,7 @@ main/              the main process: brain-bridge, claude-auth, stt-claude, conf
 main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
 main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
+main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json)
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
@@ -87,6 +88,20 @@ the plan and explains why the order is that way round.
   numbers, never from an intuition about what a microphone does.
 - The bar's own route is still `ask` and the default is not a setting yet. Dictating from the bar needs a
   window that does not take focus, or there is nothing left to paste into.
+- A spoken command only beats the default; it never beats what a capture was started for. Hold the
+  dictation key and "open the hosts file" is three words you typed, not a command, which is the only way
+  dictating those words can work at all.
+- `--say` goes through the router too, as a typed capture, so a phrase works from the command line and the
+  audio gates stay out of its way. It is also how commands get tested without a microphone.
+
+Two Windows traps, both found the hard way, both now guarded:
+
+- **Never `detached: true` to run a command.** On Windows that means DETACHED_PROCESS, the child gets no
+  console, and `powershell.exe` then exits 0 having run nothing: no error, no output, no file. It buys
+  nothing either, since Windows does not kill a child when its parent goes.
+- **A Windows path in JSON needs its backslashes doubled**, and a single one is usually still valid JSON:
+  `"C:\bin"` parses to a backspace and "in". `commands.ts` rejects control characters in a path or a
+  command line and says so, because the alternative is a command that silently does nothing.
 
 Not built yet: the threads window, onboarding, and packaging into an installer. Settings leaves out what
 Windows has no equivalent for (the Mac permission rows) and what the host cannot do yet: follow-up

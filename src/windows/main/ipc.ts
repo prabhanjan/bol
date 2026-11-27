@@ -73,6 +73,15 @@ export type MemoryItem = { file: string; name: string; description: string; type
 /** A skill the brain can use, as it reports them (src/typescript/protocol.ts). */
 export type SkillItem = { name: string; description: string }
 
+/** One phrase that runs something instead of reaching the model (commands.ts), flattened for display. */
+export type CommandItem = {
+	name: string
+	say: string[]
+	/** One line saying what it does. */
+	does: string
+	needsConfirmation: boolean
+}
+
 /** How the brain says one MCP server is doing. Its own servers and claude.ai connectors show up here too. */
 export type McpServerStatus = {
 	name: string
@@ -96,7 +105,15 @@ export type SettingsEvent =
 			/** Bol's own version, for the sidebar footer. */
 			version: string
 			/** Where things live, shown in General and opened from there. */
-			files: { config: string; memory: string; log: string; mcp: string; prompt: string }
+			files: {
+				config: string
+				memory: string
+				log: string
+				mcp: string
+				prompt: string
+				commands: string
+				captures: string
+			}
 			workspaceDefault: string
 			/** Your home folder, so Settings can write the short `~\...` form of a path. */
 			home: string
@@ -119,6 +136,8 @@ export type SettingsEvent =
 			error: string | null
 	  }
 	| { type: 'health'; items: HealthItem[]; isChecking: boolean; checkedAt: string | null }
+	/** The spoken commands, and anything wrong with commands.json. */
+	| { type: 'commands'; items: CommandItem[]; error: string | null }
 	| { type: 'saved' }
 
 export type SettingsInput =
@@ -132,7 +151,10 @@ export type SettingsInput =
 	/** Opens one memory's Markdown file. Only ever a path Settings was given. */
 	| { type: 'openMemory'; file: string }
 	| { type: 'copy'; text: string }
-	| { type: 'open'; what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' | 'prompt' }
+	| {
+			type: 'open'
+			what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' | 'prompt' | 'commands' | 'captures'
+	  }
 	| { type: 'pickWorkspace' }
 	| { type: 'launchAtLogin'; isOn: boolean }
 	| { type: 'brain'; action: 'restart' | 'reset' }
@@ -149,6 +171,7 @@ export type SettingsInput =
 	| { type: 'mcpAdd'; json: string }
 	| { type: 'mcpSignIn'; name: string }
 	| { type: 'health' }
+	| { type: 'commands' }
 
 export const SETTINGS_CHANNEL = 'bol:settings'
 export const SETTINGS_INPUT_CHANNEL = 'bol:settings-input'

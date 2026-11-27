@@ -23,6 +23,8 @@ export const PROMPT_FILE = join(BOL_DIR, 'system_prompt.md')
 export const DEFAULT_PROMPT_FILE = join(BOL_DIR, 'default_system_prompt.md')
 /** The user's own MCP servers, written by the brain and editable by hand (src/typescript/mcp-config.ts). */
 export const MCP_FILE = join(BOL_DIR, 'mcp.json')
+/** The phrases that run something instead of reaching the model (see commands.ts, router.ts). */
+export const COMMANDS_FILE = join(BOL_DIR, 'commands.json')
 /**
  * Claude Code's subscription login. On Windows it is a plain JSON file with the same `claudeAiOauth`
  * object the Mac app reads out of the login keychain (see src/swift/core/claude-auth.swift).

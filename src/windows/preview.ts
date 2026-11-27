@@ -174,6 +174,8 @@ void app.whenReady().then(async () => {
 			log: 'C:\\Users\\you\\.bol\\bol-windows.log',
 			mcp: 'C:\\Users\\you\\.bol\\mcp.json',
 			prompt: 'C:\\Users\\you\\.bol\\system_prompt.md',
+			commands: 'C:\\Users\\you\\.bol\\commands.json',
+			captures: 'C:\\Users\\you\\.bol\\captures.jsonl',
 		},
 		workspaceDefault: 'C:\\Users\\you\\.bol\\workspace',
 		home: 'C:\\Users\\you',
@@ -243,6 +245,24 @@ void app.whenReady().then(async () => {
 			'- Personality: calm, capable, efficient, with a light dry wit. Never sycophantic.',
 		].join('\n'),
 		customText: null,
+	} satisfies SettingsEvent)
+	settings.webContents.send(SETTINGS_CHANNEL, {
+		type: 'commands',
+		items: [
+			{
+				name: 'open-hosts',
+				say: ['open hosts', 'open the hosts file'],
+				does: 'Opens C:\\Windows\\System32\\drivers\\etc\\hosts',
+				needsConfirmation: false,
+			},
+			{
+				name: 'add-task',
+				say: ['add task', 'add a task'],
+				does: 'Runs bol-task.ps1 {{rest}}',
+				needsConfirmation: true,
+			},
+		],
+		error: null,
 	} satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, {
 		type: 'skills',

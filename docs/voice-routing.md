@@ -4,8 +4,8 @@ A capture becomes text. Then something has to decide what the text is *for*. Tod
 before you speak, by which key you pressed; this is about making it afterwards, from the words themselves,
 and making the cheap answer the default one.
 
-Status: phases 0 and 1 are built (`main/router.ts`, `main/voice-activity.ts`, `main/captures.ts`, and
-`bun test src/windows`). The rest is design.
+Status: phases 0, 1 and 2 are built (`main/router.ts`, `main/voice-activity.ts`, `main/captures.ts`,
+`main/commands.ts`, and `bun test src/windows`). The rest is design.
 
 ## Where we are today
 
@@ -130,10 +130,18 @@ what it is, the always-dictate shortcut.
 }
 ```
 
-Action kinds: `open` (file, folder, app or URL), `text` (paste a snippet), `hotkey` (send keys), `http`
-(POST somewhere), `bol` (flip a Bol setting), `run` (a command line). Whatever followed the matched phrase
-is available as `{{rest}}`, which is what turns "add task buy milk" into one command with an argument
-instead of twenty commands.
+Action kinds built: **`open`** (file, folder, app or URL) and **`run`** (a PowerShell command line).
+Whatever followed the matched phrase is available as `{{rest}}`, which is what turns "add task buy milk"
+into one command with an argument instead of twenty commands — and it keeps the capitals it was said with,
+because a task called "Buy milk at Tesco" should not arrive lowercased.
+
+`text` (paste a snippet) and `hotkey` (send keys) are deliberately **not** built yet. Both deliver into
+whatever has focus, and the bar has focus, so they would land in Bol. They arrive with Phase 3, for the
+same reason the default route does. `http` waits for Phase 5, where the credential store arrives with it.
+
+Into a `run`, `{{rest}}` is substituted as a **PowerShell single-quoted literal**, never spliced raw: the
+template writes `New-Item {{rest}}`, not `New-Item "{{rest}}"`, and what was said can only ever be one
+argument. `$env:BOL_SAID` holds the same text for anything fussier.
 
 Matching: normalise both sides — lowercase, drop punctuation, collapse spaces, strip a leading filler word
 — then longest phrase wins. Allow roughly one character of edit distance per eight, because the recognizer
@@ -382,7 +390,15 @@ Each one is shippable on its own.
    went from 1,824 ms of "voice" to 32 ms. Both numbers, and the level distribution behind them, are in
    `captures.jsonl` on every capture; set a gate from those, never from an intuition about microphones.
 
-2. **R2 commands,** with the Settings pane.
+2. **R2 commands.** ✅ `commands.json`, the matching, `open` and `run`, and the card in Shortcuts.
+
+   Two Windows traps cost an hour between them and are worth not paying twice. Spawning the command with
+   `detached: true` means DETACHED_PROCESS, so `powershell.exe` gets no console and **exits 0 having run
+   nothing** — no error, no output, no file; it is not needed either, since Windows does not kill a child
+   when its parent goes. And a Windows path in JSON needs its backslashes doubled, where a single one is
+   usually still valid JSON: `"C:\bin"` parses to a backspace followed by "in", silently. The loader now
+   rejects control characters in a path or a command line and says why.
+
 3. **R3 route keys,** which is where the keyboard hook arrives, together with the task endpoint and the
    memory formatter behind them.
 4. **R5 per-route bindings.**

@@ -4,7 +4,15 @@
 //   bun test src/windows
 
 import { describe, expect, test } from 'bun:test'
-import { normalise, route, type Capture, type Gates, type RouteName } from './router'
+import {
+	matchCommand,
+	normalise,
+	route,
+	type Capture,
+	type CommandPhrases,
+	type Gates,
+	type RouteName,
+} from './router'
 
 /** The shipped defaults, so these tests fail if a default is changed without thinking about them. */
 const GATES: Gates = { minimumCaptureMs: 300, minimumVoicedMs: 150, minimumRunMs: 120 }
@@ -14,8 +22,22 @@ function spoken({ text, ...rest }: { text: string } & Partial<Capture>): Capture
 	return { text, capturedMs: 2_000, voicedMs: 1_400, longestRunMs: 900, startedAs: null, ...rest }
 }
 
-function decide({ capture, defaultRoute = 'ask' }: { capture: Capture; defaultRoute?: RouteName }) {
-	return route({ capture, gates: GATES, defaultRoute })
+const COMMANDS: CommandPhrases[] = [
+	{ name: 'open-hosts', say: ['open hosts', 'open hosts file', 'edit the hosts file'] },
+	{ name: 'add-task', say: ['add task', 'add a task'] },
+	{ name: 'lock', say: ['lock'] },
+]
+
+function decide({
+	capture,
+	defaultRoute = 'ask',
+	commands = [],
+}: {
+	capture: Capture
+	defaultRoute?: RouteName
+	commands?: CommandPhrases[]
+}) {
+	return route({ capture, gates: GATES, defaultRoute, commands })
 }
 
 describe('nothing was said', () => {
@@ -119,6 +141,103 @@ describe('choosing a route', () => {
 
 	test('every decision says why', () => {
 		expect(decide({ capture: spoken({ text: 'hello' }) }).reason).not.toBe('')
+	})
+})
+
+describe('spoken commands', () => {
+	const match = ({ text }: { text: string }) => matchCommand({ text, commands: COMMANDS })
+
+	test('a phrase at the start is a command', () => {
+		expect(match({ text: 'Open hosts.' })?.name).toBe('open-hosts')
+	})
+
+	test('a phrase in the middle is not', () => {
+		// Otherwise dictating a sentence about a command would run it.
+		expect(match({ text: 'I was going to open hosts but it needs admin' })).toBe(null)
+	})
+
+	test('the longest phrase that fits wins', () => {
+		expect(match({ text: 'edit the hosts file' })?.phrase).toBe('edit the hosts file')
+		expect(match({ text: 'open hosts file now' })?.phrase).toBe('open hosts file')
+	})
+
+	test('the rest of the sentence is the argument, in the words it was said in', () => {
+		const matched = match({ text: 'Add task Buy milk at Tesco' })
+		expect(matched?.name).toBe('add-task')
+		// Not "buy milk at tesco": a task title keeps its capitals.
+		expect(matched?.argument).toBe('Buy milk at Tesco')
+	})
+
+	test('no argument is an empty one, not a missing command', () => {
+		expect(match({ text: 'open hosts' })).toMatchObject({ name: 'open-hosts', argument: '' })
+	})
+
+	test('a misheard long phrase still matches', () => {
+		// What the recognizer actually hands back on a different day.
+		expect(match({ text: 'open host file' })?.name).toBe('open-hosts')
+	})
+
+	test('a short phrase has to be exact', () => {
+		// "lock" is four characters: one edit of slack would make "look", "log" and "rock" all lock the PC.
+		expect(match({ text: 'lock' })?.name).toBe('lock')
+		for (const text of ['look at this', 'log the output', 'rock on']) {
+			expect(match({ text })).toBe(null)
+		}
+	})
+
+	test('punctuation and capitals in the phrase do not matter', () => {
+		expect(match({ text: '  OPEN, HOSTS!  ' })?.name).toBe('open-hosts')
+	})
+
+	test('no commands configured means nothing matches', () => {
+		expect(matchCommand({ text: 'open hosts', commands: [] })).toBe(null)
+	})
+
+	test('a command beats the default route and carries its argument', () => {
+		const decision = decide({ capture: spoken({ text: 'add task call the bank' }), commands: COMMANDS })
+		expect(decision.route).toBe('command')
+		expect(decision.command).toBe('add-task')
+		expect(decision.argument).toBe('call the bank')
+		expect(decision.reason).toBe('the phrase "add task"')
+	})
+
+	test('a capture started for dictation is never a command', () => {
+		// You have to be able to dictate the words "open hosts file" into a document.
+		const capture = spoken({ text: 'open hosts file', startedAs: 'dictate' })
+		expect(decide({ capture, commands: COMMANDS }).route).toBe('dictate')
+	})
+
+	test('the gates still come first', () => {
+		const capture = spoken({ text: 'open hosts', voicedMs: 20, longestRunMs: 20 })
+		expect(decide({ capture, commands: COMMANDS }).route).toBe('discard')
+	})
+})
+
+describe('a typed request', () => {
+	const typed = ({ text }: { text: string }): Capture => ({
+		text,
+		capturedMs: 0,
+		voicedMs: 0,
+		longestRunMs: 0,
+		startedAs: null,
+		isTyped: true,
+	})
+
+	test('skips the audio gates, because there is no audio', () => {
+		expect(decide({ capture: typed({ text: 'what is on my screen?' }) }).route).toBe('ask')
+	})
+
+	test('is never filler: you typed it, so you meant it', () => {
+		expect(decide({ capture: typed({ text: 'thank you' }) }).route).toBe('ask')
+	})
+
+	test('still runs a command', () => {
+		// Which is what makes `--say "open hosts"` work, and what makes this testable without a microphone.
+		expect(decide({ capture: typed({ text: 'open hosts' }), commands: COMMANDS }).command).toBe('open-hosts')
+	})
+
+	test('but an empty one is still nothing', () => {
+		expect(decide({ capture: typed({ text: '   ' }) }).route).toBe('discard')
 	})
 })
 

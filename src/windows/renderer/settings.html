@@ -713,6 +713,21 @@
 				gap: 6px;
 			}
 
+			/* What you say to reach a command: inline and wrapping, under what the command does. */
+			.phrases {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 5px;
+				margin-top: 6px;
+			}
+
+			.phrases span {
+				display: inline;
+				font-size: 10.5px;
+				color: var(--faint);
+			}
+
 			.shortcuts .line {
 				display: flex;
 				align-items: center;
@@ -1429,6 +1444,30 @@
 						<div class="note">
 							These belong to Bol only while it is listening, working or speaking, so other apps keep
 							Enter and Esc.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head">
+							<h2>Say it and it happens</h2>
+							<div class="trailing">
+								<button class="icon" id="refresh-commands" title="Read the file again">
+									<svg><use href="#i-refresh" /></svg>
+								</button>
+							</div>
+						</div>
+						<div class="card">
+							<div id="commands"></div>
+							<div class="actions">
+								<button class="btn spacer" id="open-commands-file">Open commands.json</button>
+							</div>
+						</div>
+						<div class="note">
+							When what you said starts with one of these phrases, Bol runs it and stops: no model
+							call, nothing typed, nothing spent. Anything after the phrase is passed on as
+							<code>{{rest}}</code>. Kept in <code>~\.bol\commands.json</code> and read fresh every
+							time, so an edit works on the very next thing you say. A <code>run</code> asks before it
+							runs unless you set <code>"needsConfirmation": false</code> on it.
 						</div>
 					</div>
 
