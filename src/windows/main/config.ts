@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { log } from './log'
 import { CONFIG_FILE } from './paths'
+import type { Gates } from './router'
 
 export const Config = z.object({
 	/**
@@ -39,8 +40,30 @@ export const Config = z.object({
 	 * clipboard is put back), or typed character by character (slower, never touches the clipboard).
 	 */
 	dictationDelivery: z.enum(['paste', 'type']).default('paste'),
+	/**
+	 * What a capture has to have before Bol acts on it (router.ts). A trigger you did not speak into
+	 * should feel like nothing happened, because nothing did.
+	 */
+	minimumCaptureMs: z.number().min(0).max(5_000).default(300),
+	/**
+	 * How much of the capture has to stand above the room's own noise (voice-activity.ts). Set so that one
+	 * short word survives: "no" is about 200 ms of voice, a cough is 50 to 100 ms. Losing a word somebody
+	 * meant is worse than passing a cough through, which the text gates get a second go at anyway.
+	 */
+	minimumVoicedMs: z.number().min(0).max(5_000).default(150),
+	/** Speech arrives in runs. A click, a knock or a cough does not. */
+	minimumRunMs: z.number().min(0).max(2_000).default(120),
 })
 export type Config = z.infer<typeof Config>
+
+/** The router's gates, as the settings hold them. Both capture paths ask for them the same way. */
+export function gatesFrom({ config }: { config: Config }): Gates {
+	return {
+		minimumCaptureMs: config.minimumCaptureMs,
+		minimumVoicedMs: config.minimumVoicedMs,
+		minimumRunMs: config.minimumRunMs,
+	}
+}
 
 /** Settings written before the shortcut could be a list kept a single `hotkey`; it still means the same. */
 function migrate({ raw }: { raw: unknown }): unknown {

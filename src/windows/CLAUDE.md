@@ -6,6 +6,9 @@ It owns the tray icon, the global hotkey, the bar, the microphone and the voice;
 main/              the main process: brain-bridge, claude-auth, stt-claude, config, tray and hotkey (main.ts)
 main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
+main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
+main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
+main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
 main/dictation-hotkey.ps1 watches the held key (and notices a shortcut, so Right Ctrl+C is not a sentence)
 main/mouse-watcher.ts the mouse half of the Talk shortcut, and the names a `Mouse+...` binding can take
@@ -68,6 +71,22 @@ know when touching it:
   starts, so applying them restarts it too.
 - Skills and MCP status are the brain's to report, not the host's to discover: it emits `skills` and
   `mcpStatus` (src/typescript/protocol.ts) and Settings shows whatever arrived last.
+
+The bar and dictation both end in `router.ts`, which is the only place that knows what Bol does with
+something it heard. It is a pure function of the transcript and the capture's measurements -- no audio, no
+network, no Electron -- so `bun test src/windows` covers it from a table instead of a microphone. The
+routes it does not have yet each become one more case in the order it documents; docs/voice-routing.md is
+the plan and explains why the order is that way round.
+
+- Two gates, and the audio one comes first: a transcript can read perfectly well and still be the
+  recognizer's guess at a cough. `voice-activity.ts` measures how much of the capture stood above the room.
+- What a window has to beat is set by the loud end of the capture, not only the quiet end. A microphone
+  with automatic gain sits at almost nothing between sounds while carrying a room well above any absolute
+  floor, so a floor-relative threshold counted half of a quiet room as speech and "Mhm." reached the brain
+  and cost a turn. Both measurements are in `captures.jsonl` for exactly this reason: set a gate from
+  numbers, never from an intuition about what a microphone does.
+- The bar's own route is still `ask` and the default is not a setting yet. Dictating from the bar needs a
+  window that does not take focus, or there is nothing left to paste into.
 
 Not built yet: the threads window, onboarding, and packaging into an installer. Settings leaves out what
 Windows has no equivalent for (the Mac permission rows) and what the host cannot do yet: follow-up

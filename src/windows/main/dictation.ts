@@ -9,14 +9,17 @@ import { appendFile } from 'node:fs/promises'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
+import { logCapture } from './captures'
 import { accessToken, forgetCachedLogin } from './claude-auth'
-import type { Config } from './config'
+import { gatesFrom, type Config } from './config'
 import type { Control } from './control'
 import { HERE } from './here'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
 import { DICTATION_FILE } from './paths'
+import { route, type Capture } from './router'
 import { ClaudeSpeechToTextSession } from './stt-claude'
+import { VoiceActivity } from './voice-activity'
 
 /** Let the held key come back up before sending Ctrl+V, or the paste inherits it. */
 const SETTLE_MS = 140
@@ -33,6 +36,8 @@ export class Dictation {
 	private heldAt = 0
 	private heard = { final: '', interim: '' }
 	private isDelivering = false
+	/** How much of the hold held speech. A key brushed against is a key nobody spoke into. */
+	private activity = new VoiceActivity()
 
 	constructor(
 		private options: {
@@ -112,6 +117,7 @@ export class Dictation {
 		if (this.isActive || this.options.isMicrophoneBusy()) return
 		this.heldAt = Date.now()
 		this.heard = { final: '', interim: '' }
+		this.activity = new VoiceActivity()
 		const token = await accessToken({ isUserAction: true })
 		// Let go during the token fetch: nothing was said, so there is nothing to do.
 		if (this.heldAt === 0) return
@@ -188,24 +194,44 @@ export class Dictation {
 		this.session.cancel()
 		this.session = null
 		this.heard = { final: '', interim: '' }
-		if (text === '') {
+		// Holding the key is already the choice, so dictation is what this capture was started for; the
+		// router is here to throw away the holds nobody spoke into (see router.ts).
+		const speech = this.activity.measure()
+		const capture: Capture = {
+			text,
+			capturedMs: speech.capturedMs,
+			voicedMs: speech.voicedMs,
+			longestRunMs: speech.longestRunMs,
+			startedAs: 'dictate',
+		}
+		const config = this.options.config()
+		const decision = route({ capture, gates: gatesFrom({ config }), defaultRoute: 'dictate' })
+		logCapture({ capture, decision, source: 'dictation', speech })
+		if (decision.route !== 'dictate') {
+			log({ msg: `dictation: nothing typed (${decision.reason})` })
 			this.options.onPhase({ phase: 'idle', text: '' })
 			return
 		}
+		const spoken = decision.text
 		this.isDelivering = true
-		this.options.onPhase({ phase: 'working', text })
+		this.options.onPhase({ phase: 'working', text: spoken })
 		try {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
-			await this.deliver({ text })
-			void appendFile(DICTATION_FILE, JSON.stringify({ at: new Date().toISOString(), text }) + '\n').catch(
-				() => {},
-			)
-			log({ msg: `dictated: ${text}` })
-			this.options.onPhase({ phase: 'idle', text })
+			await this.deliver({ text: spoken })
+			void appendFile(
+				DICTATION_FILE,
+				JSON.stringify({ at: new Date().toISOString(), text: spoken }) + '\n',
+			).catch(() => {})
+			log({ msg: `dictated: ${spoken}` })
+			this.options.onPhase({ phase: 'idle', text: spoken })
 		} catch (e) {
 			log({ msg: `dictation: delivery failed (${e})` })
-			this.options.onPhase({ phase: 'error', text, message: 'Bol could not type that. It is on the clipboard.' })
-			clipboard.writeText(text)
+			this.options.onPhase({
+				phase: 'error',
+				text: spoken,
+				message: 'Bol could not type that. It is on the clipboard.',
+			})
+			clipboard.writeText(spoken)
 		} finally {
 			this.isDelivering = false
 		}
@@ -238,6 +264,7 @@ export class Dictation {
 	/** PCM from the window, while dictation is the one listening. */
 	acceptPcm({ pcm }: { pcm: Buffer }): boolean {
 		if (this.session == null) return false
+		this.activity.push({ pcm })
 		this.session.send({ pcm })
 		return true
 	}

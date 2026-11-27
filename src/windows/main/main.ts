@@ -25,7 +25,10 @@ import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
 import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
-import { readConfig, writeConfig, type Config } from './config'
+import { gatesFrom, readConfig, writeConfig, type Config } from './config'
+import { logCapture } from './captures'
+import { route, type Capture, type RouteName } from './router'
+import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction } from './control'
 import { Dictation } from './dictation'
 import { checkHealth, type HealthItem } from './health'
@@ -67,6 +70,12 @@ const HIDE_DELAY_MS = 2_500
 const RESTART_DELAY_MS = 2_000
 /** If the recognizer never sends its last words, go with what we already heard. */
 const FLUSH_GIVE_UP_MS = 3_000
+/**
+ * What the bar does with a capture nothing else has claimed. Not a setting yet: dictating from the bar
+ * needs a window that does not take focus, or there is nothing left to paste into. That is Phase 3 of
+ * docs/voice-routing.md, and it is what turns this into the default-route setting.
+ */
+const BAR_ROUTE: RouteName = 'ask'
 
 type State = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -103,6 +112,8 @@ let state: State = 'idle'
 let hideTimer: NodeJS.Timeout | null = null
 /** The confirmed text of this utterance, and the interim text trailing it. */
 let heard = { final: '', interim: '' }
+/** How much of this capture held speech, so a trigger nobody spoke into can be dropped in silence. */
+let activity: VoiceActivity | null = null
 /** Rises with every request, so the brain can tell which one an answer belongs to. */
 let seq = 0
 /** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
@@ -432,6 +443,7 @@ async function openBar() {
 		return
 	}
 	heard = { final: '', interim: '' }
+	activity = new VoiceActivity()
 	const opened = ++generation
 	log({ msg: 'bar: listening' })
 	setState({ next: 'listening' })
@@ -482,25 +494,36 @@ function submit() {
 
 function finishListening() {
 	const text = spokenText()
+	const speech = activity?.measure() ?? NO_SPEECH
+	activity = null
 	listening?.cancel()
 	listening = null
-	if (text === '') {
-		log({ msg: 'bar: nothing was heard' })
-		send({ event: { type: 'error', message: 'I did not catch that.' } })
-		setState({ next: 'idle' })
-		hideBarSoon()
+	heard = { final: '', interim: '' }
+	const capture: Capture = {
+		text,
+		capturedMs: speech.capturedMs,
+		voicedMs: speech.voicedMs,
+		longestRunMs: speech.longestRunMs,
+		startedAs: null,
+	}
+	const decision = route({ capture, gates: gatesFrom({ config }), defaultRoute: BAR_ROUTE })
+	logCapture({ capture, decision, source: 'bar', speech })
+	if (decision.route === 'discard') {
+		// Quietly: a trigger nobody spoke into should feel like nothing happened, because nothing did.
+		log({ msg: `bar: dropped (${decision.reason})` })
+		hideBar()
 		return
 	}
-	heard = { final: '', interim: '' }
-	log({ msg: `heard: ${text}` })
-	send({ event: { type: 'transcript', text, isFinal: true } })
-	brain?.send({ command: { type: 'say', text, seq: ++seq } })
+	log({ msg: `heard: ${decision.text} → ${decision.route} (${decision.reason})` })
+	send({ event: { type: 'transcript', text: decision.text, isFinal: true } })
+	brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
 }
 
 /** Escape: stop whatever is happening and put the bar away. */
 function cancel() {
 	log({ msg: `bar: stopped while ${state}` })
 	send({ event: { type: 'stopCapture' } })
+	activity = null
 	listening?.cancel()
 	listening = null
 	if (state === 'thinking' || state === 'speaking') brain?.send({ command: { type: 'interrupt' } })
@@ -746,7 +769,9 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 		case 'pcm': {
 			const pcm = Buffer.from(message.pcm)
 			// Dictation and the bar never listen at once, so whichever is open takes the audio.
-			if (dictation?.acceptPcm({ pcm }) !== true) listening?.send({ pcm })
+			if (dictation?.acceptPcm({ pcm }) === true) break
+			activity?.push({ pcm })
+			listening?.send({ pcm })
 			break
 		}
 		case 'level':

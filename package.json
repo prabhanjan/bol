@@ -5,6 +5,7 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
+		"test": "bun test src/windows",
 		"typecheck": "bun check src/typescript/index.ts src/windows/main/main.ts src/windows/renderer/hud.ts",
 		"build:brain": "bun build src/typescript/index.ts --compile --minify --target=bun-windows-x64 --outfile build/brain/bol-brain.exe",
 		"build:icon": "node assets/windows/make-tray-icon.mjs assets/windows/tray.png",

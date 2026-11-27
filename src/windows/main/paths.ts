@@ -13,6 +13,8 @@ export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
 export const MEMORY_DIR = join(BOL_DIR, 'memory')
 /** One line per dictation, so a paste that goes astray is still recoverable. */
 export const DICTATION_FILE = join(BOL_DIR, 'dictation.jsonl')
+/** One line per capture: what was heard and which route it took (see router.ts, captures.ts). */
+export const CAPTURES_FILE = join(BOL_DIR, 'captures.jsonl')
 /**
  * The instructions Bol appends to Claude Code's system prompt. The brain rewrites the default file on
  * every start and reads the other one when it exists, so Settings can show, edit and restore them.
