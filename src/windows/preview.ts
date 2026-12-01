@@ -67,6 +67,20 @@ const BAR_SCENES: { name: string; events: HostEvent[] }[] = [
 		],
 	},
 	{
+		// Started with the shortcut that asks: the words are in, and nothing has been done with them yet.
+		name: 'bar-choosing',
+		events: [
+			{ type: 'routes', isOn: true },
+			{ type: 'listen' },
+			{ type: 'state', state: 'choosing' },
+			{
+				type: 'transcript',
+				text: 'Remind the team that the invoices are due on Friday and nobody has signed off the last batch.',
+				isFinal: true,
+			},
+		],
+	},
+	{
 		name: 'bar-error',
 		events: [
 			{ type: 'state', state: 'idle' },

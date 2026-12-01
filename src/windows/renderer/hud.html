@@ -170,6 +170,49 @@
 			}
 
 			/*
+			 * Where the words go, when the capture was started by the shortcut that asks. Up from the moment
+			 * it opens, so a route can be picked while still speaking, and still up afterwards, which is when
+			 * it is the only thing left to do.
+			 */
+			#routes {
+				display: none;
+				gap: 8px;
+				flex: none;
+			}
+
+			body.has-routes #routes {
+				display: flex;
+			}
+
+			body.state-thinking #routes,
+			body.state-speaking #routes {
+				display: none;
+			}
+
+			#routes button {
+				flex: none;
+				padding: 7px 15px;
+				border: 1px solid var(--border);
+				border-radius: 999px;
+				background: rgba(255, 255, 255, 0.06);
+				color: var(--text);
+				font: inherit;
+				font-size: 13px;
+				line-height: 1;
+				cursor: pointer;
+			}
+
+			#routes button:hover {
+				background: rgba(255, 255, 255, 0.16);
+			}
+
+			/* Nothing else is left to do by then, so they stop being an aside. */
+			body.state-choosing #routes button {
+				border-color: rgba(217, 119, 87, 0.55);
+				background: rgba(217, 119, 87, 0.14);
+			}
+
+			/*
 			 * Grows with what is being said, up to the window, and then scrolls with the newest words in
 			 * view. It used to stop at three lines and hide the rest, which is no way to watch a long
 			 * instruction being transcribed: `flex` lets the bar size itself to the words instead.
@@ -247,6 +290,10 @@
 				<button id="stop" type="button" title="Stop">✕</button>
 			</div>
 			<div id="heard" data-placeholder="Say what you need…"></div>
+			<div id="routes">
+				<button type="button" data-route="dictate">Dictate</button>
+				<button type="button" data-route="ask">Ask Claude</button>
+			</div>
 			<div id="reply"></div>
 			<div id="activity"></div>
 		</div>

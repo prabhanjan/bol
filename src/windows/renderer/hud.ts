@@ -15,6 +15,7 @@ declare global {
 const STATUS: Record<string, string> = {
 	idle: 'Done',
 	listening: 'Listening',
+	choosing: 'Where to?',
 	thinking: 'Working',
 	speaking: 'Speaking',
 }
@@ -29,10 +30,13 @@ const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
 const sendButton = document.querySelector<HTMLButtonElement>('#send')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
+const routeButtons = [...document.querySelectorAll<HTMLButtonElement>('#routes button')]
 
 let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
 let hotkey = ''
+/** Whether this capture ends by being told where it goes, which is what puts the routes on screen. */
+let hasRoutes = false
 let capture: { context: AudioContext; stream: MediaStream } | null = null
 
 function send({ event }: { event: WindowEvent }) {
@@ -123,9 +127,15 @@ function speak({ text }: { text: string }) {
 // The bar ─────────────────────────────────────────────────────────────────────
 
 function setState({ state }: { state: string }) {
-	body.className = `is-open state-${state}`
+	body.className = `is-open state-${state}${hasRoutes ? ' has-routes' : ''}`
 	statusLabel.textContent = STATUS[state] ?? ''
-	hint.textContent = state === 'listening' && hotkey !== '' ? `${hotkey} to send` : ''
+	// While it is being chosen, the one thing worth saying is that nothing is riding on the answer.
+	hint.textContent =
+		state === 'choosing'
+			? 'Already on the clipboard'
+			: state === 'listening' && hotkey !== ''
+				? `${hotkey} to send`
+				: ''
 }
 
 function reset() {
@@ -141,6 +151,10 @@ window.bol.onEvent((event) => {
 		case 'config':
 			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
 			hotkey = event.hotkey
+			break
+		case 'routes':
+			hasRoutes = event.isOn
+			body.classList.toggle('has-routes', event.isOn)
 			break
 		case 'listen':
 			reset()
@@ -183,6 +197,7 @@ window.bol.onEvent((event) => {
 			break
 		case 'hide':
 			isPointerOverBar = false
+			hasRoutes = false
 			stopCapture()
 			speechSynthesis.cancel()
 			body.classList.remove('is-open')
@@ -195,6 +210,12 @@ window.bol.onEvent((event) => {
 
 // The bar has no keyboard of its own, so these two are how a capture is sent or stopped with the pointer.
 sendButton.addEventListener('click', () => send({ event: { type: 'submit' } }))
+// Clicked while still listening it also ends the capture; clicked after, it answers the question.
+for (const button of routeButtons) {
+	const route = button.dataset['route']
+	if (route !== 'dictate' && route !== 'ask') continue
+	button.addEventListener('click', () => send({ event: { type: 'route', route } }))
+}
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
 
 /**

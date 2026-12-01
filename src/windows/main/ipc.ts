@@ -17,7 +17,9 @@ export type HostEvent =
 	| { type: 'stopCapture' }
 	/** Capture for dictation: the microphone runs, the bar stays out of sight. */
 	| { type: 'captureOnly' }
-	| { type: 'state'; state: 'idle' | 'listening' | 'thinking' | 'speaking' }
+	| { type: 'state'; state: 'idle' | 'listening' | 'choosing' | 'thinking' | 'speaking' }
+	/** Whether this capture ends with a choice, so the bar shows the routes to choose between. */
+	| { type: 'routes'; isOn: boolean }
 	/** What Bol is doing, a few words ("Reading package.json"). */
 	| { type: 'activity'; text: string }
 	/** Claude's reply as it streams. */
@@ -42,6 +44,8 @@ export type WindowEvent =
 	 * -- except while the pointer is actually on it, which is the only time its own buttons want them.
 	 */
 	| { type: 'pointer'; isOver: boolean }
+	/** A route button: said while listening it also ends the capture, said after it settles one. */
+	| { type: 'route'; route: 'dictate' | 'ask' }
 	| { type: 'micError'; message: string }
 	| { type: 'speechDone' }
 

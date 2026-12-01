@@ -1487,6 +1487,16 @@
 							</div>
 							<div class="row">
 								<div class="label">
+									<svg><use href="#i-wand" /></svg>
+									<div>
+										<b>Talk and choose</b
+										><span>The same bar, but it asks where the words go</span>
+									</div>
+								</div>
+								<div class="control wide shortcuts" id="pick-hotkeys"></div>
+							</div>
+							<div class="row">
+								<div class="label">
 									<svg><use href="#i-chat" /></svg>
 									<div><b>Try it</b><span>Opens the bar from here</span></div>
 								</div>
@@ -1514,21 +1524,26 @@
 							<div class="row">
 								<div class="label">
 									<svg><use href="#i-enter" /></svg>
-									<div><b>Send</b><span>While Bol listens; pauses never send</span></div>
+									<div>
+										<b>Send</b
+										><span>Press the shortcut again; pauses never send</span>
+									</div>
 								</div>
-								<div class="control"><kbd>Enter</kbd></div>
+								<div class="control"><span class="caps" id="talk-keys-2"></span></div>
 							</div>
 							<div class="row">
 								<div class="label">
 									<svg><use href="#i-stop" /></svg>
-									<div><b>Stop</b><span>While it speaks: silences it, again to close</span></div>
+									<div><b>Stop</b><span>Silences it and puts the bar away</span></div>
 								</div>
-								<div class="control"><kbd>Esc</kbd></div>
+								<div class="control"><kbd>✕ on the bar</kbd></div>
 							</div>
 						</div>
 						<div class="note">
-							These belong to Bol only while it is listening, working or speaking, so other apps keep
-							Enter and Esc.
+							The bar never takes the keyboard, so the box you were typing in keeps it and Enter and Esc
+							never reach Bol at all. That is what lets a dictation land where you already were. Everything
+							the bar can do is either a shortcut from anywhere or a button on the bar itself — including
+							Dictate and Ask Claude, which appear when a capture was started by “Talk and choose”.
 						</div>
 					</div>
 

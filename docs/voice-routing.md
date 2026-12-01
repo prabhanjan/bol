@@ -445,8 +445,26 @@ Each one is shippable on its own.
    Phase 0 logs every transcript to `captures.jsonl`. That is the argument for the log, made better than
    any reasoning about it could: a capture is the one thing in this system nobody can produce a second time.
 
-3. **R3 route keys,** which is where the keyboard hook arrives, together with the task endpoint and the
-   memory formatter behind them.
+2.6. **The bar stops taking focus.** ✅ See the correction under R1. It changes what R3 can be: a bar
+   without the keyboard cannot see a route *key* at all.
+
+2.7. **Choosing a route by hand.** ✅ A second shortcut list (`pickHotkeys`, Ctrl+Alt+K by default) opens
+   the same bar with the routes on it. Press one while still speaking and it also ends the capture; press
+   one afterwards and it answers the question the bar is holding the words for. `chosenAs` is step 2 of
+   the order — under the gates, over the command phrases — because having said where the words go,
+   "open the hosts file" is four words you said, not a command you ran.
+
+   This is R3's *job* done with buttons rather than keys, which is the shape phase 2.6 forced and, on
+   reflection, the better one: a key has to be learnt and a button can be read. The gates still come
+   first, so choosing where a cough goes does not make it worth sending. And nothing is logged to History
+   until the choice is made — where a capture went is half of what History records — while the transcript
+   goes to the clipboard the moment the question is asked, so the floor holds with the question open. If
+   nobody answers within 30 s the bar gives up and records it as going nowhere, rather than deciding on
+   your behalf, which is the one thing the shortcut exists to prevent.
+
+3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
+   without the bar needing focus. Together with the task endpoint and the memory formatter behind them,
+   which is what would make the choice worth more than two buttons.
 4. **R5 per-route bindings.**
 5. **R6 decision API.**
 6. **R7 capture log and counters.** The History pane is ✅, pulled forward: the lost dictation was the

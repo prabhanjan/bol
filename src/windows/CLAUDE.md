@@ -106,6 +106,12 @@ the plan and explains why the order is that way round.
   floor, so a floor-relative threshold counted half of a quiet room as speech and "Mhm." reached the brain
   and cost a turn. Both measurements are in `captures.jsonl` for exactly this reason: set a gate from
   numbers, never from an intuition about what a microphone does.
+- A second shortcut list, `pickHotkeys` (Ctrl+Alt+K), opens the same bar with the routes shown on it:
+  press Dictate or Ask Claude while still speaking and it ends the capture too, or press one afterwards
+  to answer the question the bar is holding the words for (`chosenAs`, step 2 of the router's order).
+  Nothing reaches History until the choice is made, since where a capture went is half of what History
+  records -- but the transcript goes to the clipboard the moment the question is asked, so the floor
+  holds while it is open. Nobody answering for 30 s records it as going nowhere rather than Bol picking.
 - Speaking into the bar dictates; typing into it asks. Neither is a setting yet (Phase 3), and the split
   is what keeps Claude reachable with no route key to reach it by: you are at a keyboard already, so words
   typed into Bol are meant for Bol, and words spoken into it are meant for wherever you were.

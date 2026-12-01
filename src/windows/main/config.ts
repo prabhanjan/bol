@@ -14,6 +14,12 @@ export const Config = z.object({
 	 * `Mouse+<control>` for a mouse control Electron's global shortcuts cannot reach (see MOUSE_INPUTS).
 	 */
 	hotkeys: z.array(z.string().min(1)).default(['Control+Alt+J']),
+	/**
+	 * The same, except the bar asks where the words go rather than taking the default: one more thing to
+	 * press, for the capture that belongs somewhere other than the usual place. This list may be emptied,
+	 * unlike `hotkeys` -- nothing becomes unreachable without it.
+	 */
+	pickHotkeys: z.array(z.string().min(1)).default(['Control+Alt+K']),
 	/** Never below medium, as on the Mac. */
 	effort: z.enum(['medium', 'high', 'xhigh', 'max']).default('medium'),
 	/** The model the brain runs. The Mac offers the same two. */

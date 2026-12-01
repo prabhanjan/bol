@@ -27,6 +27,12 @@ export type Capture = {
 	 */
 	startedAs: RouteName | null
 	/**
+	 * The route picked by hand for this capture, with the bar's own buttons. Nothing is guessing here, so
+	 * it beats everything below it: having said where these words go, "open the hosts file" is three words
+	 * you said and not a command you ran.
+	 */
+	chosenAs?: RouteName | null
+	/**
 	 * Typed rather than spoken (`--say`, and the tray). There is no audio to measure and nobody mistypes a
 	 * sentence by brushing a key, so the gates that guard against a stray trigger do not apply to it.
 	 */
@@ -187,7 +193,13 @@ export function route({
 		}
 	}
 
-	// 2. A route key pressed during the capture. Its phase adds it here.
+	// 2. A route chosen by hand, with the pick shortcut. The gates still come first -- a capture nobody
+	//    spoke into has nothing to choose between -- but nothing after this gets a say.
+	if (capture.chosenAs != null) {
+		return { route: capture.chosenAs, text, reason: 'you chose where it goes' }
+	}
+
+	// 2b. A route key pressed during the capture. Its phase adds it here.
 
 	// 3. What the capture was started for. Holding the dictation key is a decision already made, so it
 	//    comes before the phrases: otherwise you could never dictate the words "open the hosts file".

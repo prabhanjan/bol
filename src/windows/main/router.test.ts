@@ -213,6 +213,23 @@ describe('spoken commands', () => {
 		expect(decide({ capture, commands: COMMANDS }).route).toBe('dictate')
 	})
 
+	test('a route chosen by hand beats a command phrase', () => {
+		// Having said where these words go, "open hosts" is two words you said, not a command you ran.
+		const capture = spoken({ text: 'open hosts', chosenAs: 'dictate' })
+		expect(decide({ capture, commands: COMMANDS }).route).toBe('dictate')
+	})
+
+	test('a route chosen by hand beats the default', () => {
+		const capture = spoken({ text: 'what is on my calendar', chosenAs: 'ask' })
+		expect(decide({ capture, defaultRoute: 'dictate' }).route).toBe('ask')
+	})
+
+	test('a route chosen by hand still loses to the gates', () => {
+		// Choosing where a cough goes does not make it worth sending anywhere.
+		const capture = spoken({ text: 'hm', chosenAs: 'ask', voicedMs: 60, longestRunMs: 60 })
+		expect(decide({ capture }).route).toBe('discard')
+	})
+
 	test('the gates still come first', () => {
 		const capture = spoken({ text: 'open hosts', voicedMs: 20, longestRunMs: 20 })
 		expect(decide({ capture, commands: COMMANDS }).route).toBe('discard')
