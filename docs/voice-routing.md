@@ -125,6 +125,25 @@ this down: that a capture can end up somewhere useless but must never end up now
 (b) is still the answer for **R3**, and only for R3: a window without focus is the only way to see a plain
 `keydown` and swallow it. The default route was never the part that needed it.
 
+**Correction, Phase 2.6 (shipped).** The handoff above is right about Windows and wrong about Bol. It
+works when you measure it — a scripted run did activate the target, land the keystroke in it and read
+the pasted text back — and it kept failing in use, in one order only: click the text box, trigger,
+speak, trigger again, and nothing happens. Four causes were ruled out by measurement (the window handles
+match; the activate→hide→paste sequence lands; the CA cache was not stale; `globalShortcut` does fire
+while Bol's own window has focus) and the failing press still left no trace in the log at all.
+
+Chasing it further was the mistake. Typeless does the same job and never moves the focus: the text box
+keeps the caret and a small bubble appears beside it. Bol's bar is now `focusable: false` and only ever
+`showInactive()`, like the dictation pill it sits next to. Nothing is taken, so nothing is handed back,
+so there is no focus change to arrive late, be refused, or go somewhere else — and the two orders stop
+being different cases. What it costs: Enter and Escape no longer reach the bar, so the Talk shortcut
+submitting is now load-bearing rather than a convenience, and the bar grew a ✓ and a ✕. And a window
+that does not take focus still covers the screen, so it ignores the pointer except where the bar is
+actually drawn — otherwise it would swallow the click on the very text box being dictated into.
+
+The general lesson, since this is the second time: when a sequence measures correct and still fails,
+stop measuring the sequence and remove the thing it is a sequence *of*.
+
 One conflict to know about. `dictation-hotkey.ps1` deliberately treats Right Ctrl plus any key as a
 shortcut and throws the utterance away, so that Right Ctrl+C is not a sentence. Route keys cannot work
 during a *held* dictation without punching a hole in that rule — and they do not need to, because the

@@ -35,8 +35,16 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   `Authorization` header the endpoint needs.
 - One microphone, two users. The bar's window owns capture for both itself and dictation, which is why it
   has `backgroundThrottling: false` — hidden, it is still recording. Audio goes to whichever is listening.
-- The dictation pill is `focusable: false` and only ever `showInactive()`. A window that took focus would
-  take the keystrokes with it, and the words would land in Bol instead of the app being dictated into.
+- **Neither the bar nor the dictation pill is focusable, and both only ever `showInactive()`.** A window
+  that took focus would take the keystrokes with it, and the words would land in Bol instead of the app
+  being dictated into. The bar used to take focus and hand it back; see the entry further down for why
+  that could never be made to work.
+- A window that does not take focus still covers the screen it is drawn on, so the bar is created with
+  `setIgnoreMouseEvents(true, { forward: true })` and the renderer lifts it while the pointer is over the
+  bar itself (a `pointer` event). Without that, 760×520 of mostly transparent window would swallow every
+  click in the lower middle of the screen -- including the click on the text box about to be dictated
+  into. `forward` is what keeps mousemove arriving while clicks are ignored, so the renderer can tell.
+  For the same reason the bar has no `-webkit-app-region: drag`: a drag region eats those mousemoves.
 - Dictation makes no model call at all, which is the point of it: it costs nothing against the plan.
 - **"Listening failed: self signed certificate in certificate chain" is antivirus, not Bol.** A product
   with HTTPS inspection (Kaspersky, on this machine) terminates TLS itself and presents its own
@@ -101,21 +109,24 @@ the plan and explains why the order is that way round.
 - Speaking into the bar dictates; typing into it asks. Neither is a setting yet (Phase 3), and the split
   is what keeps Claude reachable with no route key to reach it by: you are at a keyboard already, so words
   typed into Bol are meant for Bol, and words spoken into it are meant for wherever you were.
-- The bar dictates by handing the keyboard back, not by refusing to take it. `control.frontWindow()` is
-  read before the bar shows and `control.activate()` gives focus to that window afterwards — which Windows
-  only permits while Bol is the window in front, so it must happen *before* the bar is hidden.
-- The paste goes to whatever is in front **when the capture ends**, not when it began, and only falls back
-  to the window from trigger time if Bol itself is in front (`pasteTarget`). Triggering, noticing the
-  wrong box has focus, clicking the right one and pressing the shortcut again is the expected way to use
-  it — and in that case the target already has the keyboard, so nothing is handed over: Bol is no longer
-  the foreground process and `SetForegroundWindow` would be refused anyway.
+- **The bar dictates by never taking the keyboard, not by handing it back.** It was the other way round
+  first — read the foreground, show, take focus, `SetForegroundWindow` back, hide, Ctrl+V — and that
+  sequence measured correct in isolation while still failing in use, because every step of it depends on
+  a focus change landing when and where it was asked to. Typeless keeps focus in the text box and shows a
+  bubble beside it; that is the design, and with it the two orders (click the box then trigger, or
+  trigger then click the box) stop being different cases at all.
+- `control.activate()` and `wasInFront` survive as the fallback for the one case left: a capture that
+  ends with one of Bol's own windows in front, because you opened the bar from the tray or clicked it.
+- The paste goes to whatever is in front **when the capture ends** (`pasteTarget`), which with a bar that
+  takes no focus is simply the window you were in. Only if Bol itself is in front does the window from
+  trigger time stand, and only then is anything handed over.
 - The Talk shortcut ends a capture as well as starting one: pressing it while the bar is listening is
-  `submit()`, the same as Enter, and it works wherever focus is because it is a global hotkey.
+  `submit()`. It has to be, along with the ✓ and ✕ buttons, because a bar that never has the keyboard
+  never sees Enter or Escape either. The `keydown` handler is still wired and simply never fires.
 - **The control helper's first request costs seconds, not milliseconds** — a PowerShell start and a C#
-  compile — so a trigger in the first few seconds after launch used to find no window to paste into and
-  leave the words on the clipboard with no explanation. `readFront` waits longer while the helper has
-  never answered (`COLD_WINDOW_BUDGET_MS`) and drops to a short budget once it has. `warmControl` pays
-  that cost at launch so it normally never happens.
+  compile. `warmControl` pays that at launch, and `readFront` waits longer while the helper has never
+  answered (`COLD_WINDOW_BUDGET_MS`). Opening the bar no longer waits on it at all, since there is no
+  focus to read before showing; it only matters for the fallback.
 - A dictation logs where it aimed and, when they differ, where the keyboard actually was a moment later
   (`paste target:` / `paste landing:`). A paste that goes nowhere looks identical to one that works from
   inside Bol, so these two lines are the only way to tell them apart afterwards.

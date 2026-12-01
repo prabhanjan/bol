@@ -27,8 +27,12 @@ const heard = document.querySelector<HTMLElement>('#heard')!
 const reply = document.querySelector<HTMLElement>('#reply')!
 const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
+const sendButton = document.querySelector<HTMLButtonElement>('#send')!
+const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
 
 let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
+/** The Talk shortcut, so the hint can name the key that also ends a capture. */
+let hotkey = ''
 let capture: { context: AudioContext; stream: MediaStream } | null = null
 
 function send({ event }: { event: WindowEvent }) {
@@ -121,7 +125,7 @@ function speak({ text }: { text: string }) {
 function setState({ state }: { state: string }) {
 	body.className = `is-open state-${state}`
 	statusLabel.textContent = STATUS[state] ?? ''
-	hint.textContent = state === 'listening' ? 'Enter to send · Esc to stop' : 'Esc to stop'
+	hint.textContent = state === 'listening' && hotkey !== '' ? `${hotkey} to send` : ''
 }
 
 function reset() {
@@ -136,6 +140,7 @@ window.bol.onEvent((event) => {
 	switch (event.type) {
 		case 'config':
 			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
+			hotkey = event.hotkey
 			break
 		case 'listen':
 			reset()
@@ -177,6 +182,7 @@ window.bol.onEvent((event) => {
 			reply.classList.add('is-error')
 			break
 		case 'hide':
+			isPointerOverBar = false
 			stopCapture()
 			speechSynthesis.cancel()
 			body.classList.remove('is-open')
@@ -187,6 +193,29 @@ window.bol.onEvent((event) => {
 	}
 })
 
+// The bar has no keyboard of its own, so these two are how a capture is sent or stopped with the pointer.
+sendButton.addEventListener('click', () => send({ event: { type: 'submit' } }))
+stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
+
+/**
+ * The window lets the pointer straight through to the app underneath, so a click meant for a text box
+ * behind the bar still reaches it. That has to be lifted while the pointer is over the bar, or its own
+ * buttons would be unclickable; Electron keeps forwarding mousemove while clicks are ignored, which is
+ * what makes knowing the difference possible at all.
+ */
+let isPointerOverBar = false
+function tellPointer({ isOver }: { isOver: boolean }) {
+	if (isOver === isPointerOverBar) return
+	isPointerOverBar = isOver
+	send({ event: { type: 'pointer', isOver } })
+}
+window.addEventListener('mousemove', (mouseEvent) => {
+	const under = document.elementFromPoint(mouseEvent.clientX, mouseEvent.clientY)
+	tellPointer({ isOver: under != null && bar.contains(under) })
+})
+
+// Still wired, for the one case the bar can be focused: nothing else reaches it, and nothing is lost if
+// it never fires.
 window.addEventListener('keydown', (keyEvent) => {
 	if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
 		keyEvent.preventDefault()
@@ -197,10 +226,8 @@ window.addEventListener('keydown', (keyEvent) => {
 	}
 })
 
-// Dragging the bar moves the window; clicking it does not take focus from anything else.
-bar.addEventListener('mousedown', (mouseEvent) => {
-	if (mouseEvent.target === bar) bar.style.setProperty('-webkit-app-region', 'drag')
-})
+// No drag region: one would eat the mousemove the window needs to know the pointer is over the bar, and a
+// bar that is always in the same place has nowhere to be dragged to.
 
 speechSynthesis.addEventListener('voiceschanged', () => void pickVoice())
 send({ event: { type: 'ready' } })

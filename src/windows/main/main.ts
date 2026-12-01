@@ -138,8 +138,8 @@ let heard = { final: '', interim: '' }
 /** How much of this capture held speech, so a trigger nobody spoke into can be dropped in silence. */
 let activity: VoiceActivity | null = null
 /**
- * The window that had the keyboard when the bar opened, so dictation has somewhere to paste. Read before
- * the bar shows, because once it is up the window with the keyboard is the bar.
+ * The window that had the keyboard when the bar opened. The bar does not take focus, so this is only ever
+ * the fallback for a capture that ends with one of Bol's own windows in front.
  */
 let wasInFront: Front | null = null
 /** Rises with every request, so the brain can tell which one an answer belongs to. */
@@ -165,6 +165,8 @@ function hideBar() {
 	cancelHide()
 	generation++
 	send({ event: { type: 'hide' } })
+	// Whatever the pointer was over, it is not over the bar now.
+	window?.setIgnoreMouseEvents(true, { forward: true })
 	window?.hide()
 	setState({ next: 'idle' })
 }
@@ -190,6 +192,10 @@ function createWindow() {
 		alwaysOnTop: true,
 		hasShadow: false,
 		fullscreenable: false,
+		// Never focusable, for the same reason the dictation pill is not: the box you were typing in has to
+		// keep the keyboard. A bar that took focus had to hand it back afterwards, and every way that could
+		// go wrong was words that landed nowhere.
+		focusable: false,
 		webPreferences: {
 			preload: join(HERE, 'preload.cjs'),
 			contextIsolation: true,
@@ -200,6 +206,10 @@ function createWindow() {
 	})
 	bar.setAlwaysOnTop(true, 'screen-saver')
 	bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+	// Mostly transparent, but still a window: left alone it would swallow every click in the lower middle of
+	// the screen -- including the one on the text box you are about to dictate into. The renderer asks for
+	// clicks back while the pointer is over the bar itself, so its own buttons still work.
+	bar.setIgnoreMouseEvents(true, { forward: true })
 	void bar.loadFile(join(HERE, 'hud.html'))
 	bar.on('closed', () => {
 		window = null
@@ -544,13 +554,16 @@ async function openBar() {
 		else log({ msg: `talk: ignored, the bar is ${state}` })
 		return
 	}
-	// Who to give the keyboard back to, asked while they still have it — so it has to be asked before the
-	// bar shows, and the bar must not wait around for the answer. A cold helper is a PowerShell start and a
-	// C# compile; `warmControl` pays that at launch, and this is the backstop if it has not finished.
-	wasInFront = await readFront()
 	placeWindow()
-	window?.show()
-	window?.focus()
+	// showInactive, never show: whatever you were typing in keeps the keyboard. Nothing is taken, so nothing
+	// has to be handed back, and the paste has no race with the focus to lose.
+	window?.showInactive()
+	// Only a fallback now, for a capture that ends with Bol itself in front. Not awaited: the bar takes
+	// nothing from anyone, so there is nothing it needs to find out before it can appear.
+	wasInFront = null
+	void readFront().then((front) => {
+		wasInFront = front
+	})
 	if (claudeExecutable == null) {
 		send({ event: { type: 'error', message: 'Claude Code is not installed, or not on your PATH.' } })
 		hideBarSoon()
@@ -559,7 +572,7 @@ async function openBar() {
 	heard = { final: '', interim: '' }
 	activity = new VoiceActivity()
 	const opened = ++generation
-	// Whether the bar actually took the focus it asked for decides where a paste can go later.
+	// It should never have the focus. If this ever says it does, that is the bug, and this is where it shows.
 	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
 	send({ event: { type: 'listen' } })
@@ -672,13 +685,13 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 /**
  * Where the words should land, and whether the keyboard has to be handed over to get them there.
  *
- * The window in front *now* beats the one that was in front when the bar opened. That is the whole point
- * of pressing the shortcut a second time: you trigger it, notice the wrong box has focus, click the right
- * one and press again. Only when Bol itself is in front — you pressed Enter, or never left — does the
- * window from trigger time stand.
+ * Normally it never does. The bar is not focusable, so the box you were typing in still has the keyboard
+ * when the capture ends, and `isAlreadyFront` is true: no handover, no settling, nothing to go wrong.
+ * That holds whether you clicked the box before triggering or after -- the two orders are the same thing
+ * from here, which is the point of the bar not taking focus in the first place.
  *
- * Something is already in front of Bol in the first case, which also means Bol may no longer be allowed
- * to call SetForegroundWindow. It does not need to be: that window already has the keyboard.
+ * The fallback is for the case where Bol itself is what is in front: you opened it from the tray, or
+ * clicked the bar. Then the window from trigger time stands and has to be given the keyboard back.
  */
 async function pasteTarget(): Promise<{ target: Front | null; isAlreadyFront: boolean }> {
 	const now = await readFront()
@@ -697,9 +710,9 @@ function describeWindow({ front }: { front: Front | null }): string {
  * The bar's own dictation. Three steps, in this order for a reason each.
  *
  * The clipboard is written first, so the words exist somewhere other than Bol's memory before anything
- * can go wrong. Then the keyboard goes back to whatever had it, which Windows only allows while Bol is
- * still the window in front -- so it is asked for before the bar is hidden, not after. Only then does the
- * paste go out.
+ * can go wrong. Then, only if the keyboard has to move at all, it goes back to whatever had it -- which
+ * Windows allows while Bol is the window in front, so it is asked for before the bar is hidden, not
+ * after. Only then does the paste go out.
  *
  * If any of that fails, the words are on the clipboard and the bar says so. That is the floor this is
  * built to: a capture can end up somewhere useless, but it can never end up nowhere.
@@ -733,7 +746,7 @@ async function dictate({ text }: { text: string }) {
 		log({ msg: `dictated: ${text}` })
 	} catch (e) {
 		log({ msg: `bar: could not paste (${e})` })
-		window?.show()
+		window?.showInactive()
 		send({ event: { type: 'error', message: 'Bol could not paste that. It is on the clipboard.' } })
 		hideBarSoon()
 	}
@@ -999,6 +1012,11 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 		case 'level':
 			if (dictation?.isActive === true) sendPill({ event: { type: 'level', level: message.level } })
 			break
+		case 'pointer':
+			// Clicks land on the bar only while the pointer is on it; everywhere else they go straight through
+			// to the app underneath, which is the one being dictated into.
+			window?.setIgnoreMouseEvents(!message.isOver, { forward: true })
+			break
 		case 'submit':
 			submit()
 			break
@@ -1027,7 +1045,7 @@ function ask({ text }: { text: string }) {
 	cancelHide()
 	if (window == null) createWindow()
 	placeWindow()
-	window?.show()
+	window?.showInactive()
 	listening?.cancel()
 	listening = null
 	activity = null

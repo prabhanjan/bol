@@ -136,6 +136,39 @@
 				flex: none;
 			}
 
+			/* The bar never has the keyboard, so Enter and Escape never reach it. These are the way out. */
+			#top button {
+				flex: none;
+				width: 26px;
+				height: 26px;
+				border: 0;
+				border-radius: 13px;
+				background: rgba(255, 255, 255, 0.1);
+				color: var(--text);
+				font: inherit;
+				font-size: 13px;
+				line-height: 1;
+				cursor: pointer;
+			}
+
+			#top button:hover {
+				background: rgba(255, 255, 255, 0.2);
+			}
+
+			#top #send {
+				background: var(--accent);
+				color: #fff;
+			}
+
+			#top #send:hover {
+				background: #e58a6b;
+			}
+
+			/* Nothing left to send once the words are on their way. */
+			body:not(.state-listening) #send {
+				display: none;
+			}
+
 			/*
 			 * Grows with what is being said, up to the window, and then scrolls with the newest words in
 			 * view. It used to stop at three lines and hide the rest, which is no way to watch a long
@@ -209,7 +242,9 @@
 			<div id="top">
 				<div id="meter"><i></i><i></i><i></i><i></i><i></i></div>
 				<div id="status">Listening</div>
-				<div id="hint">Enter to send · Esc to stop</div>
+				<div id="hint"></div>
+				<button id="send" type="button" title="Send what you said">✓</button>
+				<button id="stop" type="button" title="Stop">✕</button>
 			</div>
 			<div id="heard" data-placeholder="Say what you need…"></div>
 			<div id="reply"></div>

@@ -37,6 +37,11 @@ export type WindowEvent =
 	| { type: 'submit' }
 	/** Escape: stop whatever is happening and put the bar away. */
 	| { type: 'cancel' }
+	/**
+	 * The pointer came onto the bar, or left it. The bar never takes focus, so it also never takes clicks
+	 * -- except while the pointer is actually on it, which is the only time its own buttons want them.
+	 */
+	| { type: 'pointer'; isOver: boolean }
 	| { type: 'micError'; message: string }
 	| { type: 'speechDone' }
 
