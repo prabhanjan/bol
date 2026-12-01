@@ -4,8 +4,13 @@
 //
 //   bun test src/windows
 
-import { describe, expect, test } from 'bun:test'
-import { captureId, lead, payloadFor } from './task'
+import { describe, expect, mock, test } from 'bun:test'
+
+// task.ts reaches for Electron to send the request. Nothing here sends one: these are the pure parts.
+mock.module('electron', () => ({ dialog: {}, shell: {}, net: { fetch: () => Promise.reject(new Error('not in a test')) } }))
+mock.module('./log', () => ({ log: () => {} }))
+
+const { captureId, lead, payloadFor } = await import('./task')
 
 describe('the title Tasker is given', () => {
 	test('a one-sentence note keeps its sentence, without the full stop', () => {

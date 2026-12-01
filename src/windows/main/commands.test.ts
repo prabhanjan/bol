@@ -14,7 +14,9 @@ const COMMANDS_FILE = join(folder, 'commands.json')
 
 // commands.ts reaches for Electron to confirm a `run`, and for the real ~/.bol. Neither belongs in a test
 // of what it writes, and the second would mean writing over the user's own commands.
-mock.module('electron', () => ({ dialog: {}, shell: {} }))
+// Both test files mock Electron, and the first one to register wins for the whole run -- so each has
+// to offer everything the other test file's module imports, not only its own.
+mock.module('electron', () => ({ dialog: {}, shell: {}, net: { fetch: () => Promise.reject(new Error('not in a test')) } }))
 mock.module('./paths', () => ({ COMMANDS_FILE }))
 mock.module('./log', () => ({ log: () => {} }))
 

@@ -9,6 +9,7 @@
 // pass in front of it would be the same job done twice, by two models, with the second one working from
 // the first one's guess rather than from what was actually said.
 
+import { net } from 'electron'
 import type { Config } from './config'
 import { log } from './log'
 
@@ -49,6 +50,33 @@ export function captureId(): string {
 	return `bol-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+/**
+ * Why a request never got an answer. `fetch` reports every one of them as "fetch failed" and puts the
+ * real reason in `cause`, which is the one thing worth having in the log: a name that cannot be
+ * reached, a port with nothing on it and a certificate that will not verify look identical without it.
+ */
+function whyItFailed({ error }: { error: unknown }): string {
+	const parts: string[] = []
+	let at: unknown = error
+	for (let depth = 0; depth < 4 && at instanceof Error; depth++) {
+		const code = (at as Error & { code?: string }).code
+		parts.push(code == null ? at.message : `${code}: ${at.message}`)
+		at = (at as Error & { cause?: unknown }).cause
+	}
+	return parts.join(' <- ')
+}
+
+/** The short end of the same thing, for the one line the bar has room for. */
+function shortly({ error }: { error: unknown }): string {
+	let at: unknown = error
+	while (at instanceof Error) {
+		const code = (at as Error & { code?: string }).code
+		if (code != null) return code
+		at = (at as Error & { cause?: unknown }).cause
+	}
+	return error instanceof Error && error.name === 'TimeoutError' ? 'took too long' : 'could not be reached'
+}
+
 /** What a status code means, worded for a bar that shows one line. */
 function wording({ status, body }: { status: number; body: string }): string {
 	if (status === 401 || status === 403) return 'Tasker would not take that token.'
@@ -87,7 +115,9 @@ export async function sendTask({
 
 	let response: Response
 	try {
-		response = await fetch(endpoint, {
+		// Electron's own stack, not Node's: it uses the system certificate store (which is where Herd put
+		// its CA) and the system proxy, and it is the documented way to make a request from main.
+		response = await net.fetch(endpoint, {
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
@@ -98,9 +128,8 @@ export async function sendTask({
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 		})
 	} catch (e) {
-		const why = (e as Error).name === 'TimeoutError' ? 'took too long to answer' : 'could not be reached'
-		log({ msg: `task: ${endpoint} ${why} (${(e as Error).message})` })
-		return { isError: true, message: `Tasker ${why}.` }
+		log({ msg: `task: ${endpoint} failed -- ${whyItFailed({ error: e })}` })
+		return { isError: true, message: `Tasker could not be reached (${shortly({ error: e })}).` }
 	}
 
 	const body = await response.text().catch(() => '')
