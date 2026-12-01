@@ -39,12 +39,16 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   that took focus would take the keystrokes with it, and the words would land in Bol instead of the app
   being dictated into. The bar used to take focus and hand it back; see the entry further down for why
   that could never be made to work.
-- A window that does not take focus still covers the screen it is drawn on, so the bar is created with
-  `setIgnoreMouseEvents(true, { forward: true })` and the renderer lifts it while the pointer is over the
-  bar itself (a `pointer` event). Without that, 760×520 of mostly transparent window would swallow every
-  click in the lower middle of the screen -- including the click on the text box about to be dictated
-  into. `forward` is what keeps mousemove arriving while clicks are ignored, so the renderer can tell.
-  For the same reason the bar has no `-webkit-app-region: drag`: a drag region eats those mousemoves.
+- **The bar's window is sized to the bar, not the other way round.** The page reports what it drew
+  (`size`) and `placeWindow` makes the window exactly that, bottom centre. A window does not have to
+  take focus to take a *click*, so a fixed 760×520 window was 400-odd rows of transparent nothing
+  swallowing clicks meant for the text box under it. The fix before this one was
+  `setIgnoreMouseEvents(true, { forward: true })`, lifted by the renderer on mousemove; it measured
+  correct in isolation and the buttons still did not work in the app, so it is gone. Size the window to
+  what is painted and there is no margin left over to swallow anything.
+- Because the height follows the content, `#heard` caps at `max-height` and scrolls rather than
+  stretching, and `html, body` must not be `height: 100%` -- that would make the page as tall as the
+  window it is being measured for, which is a loop.
 - Dictation makes no model call at all, which is the point of it: it costs nothing against the plan.
 - **"Listening failed: self signed certificate in certificate chain" is antivirus, not Bol.** A product
   with HTTPS inspection (Kaspersky, on this machine) terminates TLS itself and presents its own
@@ -106,15 +110,22 @@ the plan and explains why the order is that way round.
   floor, so a floor-relative threshold counted half of a quiet room as speech and "Mhm." reached the brain
   and cost a turn. Both measurements are in `captures.jsonl` for exactly this reason: set a gate from
   numbers, never from an intuition about what a microphone does.
-- A second shortcut list, `pickHotkeys` (Ctrl+Alt+K), opens the same bar with the routes shown on it:
-  press Dictate or Ask Claude while still speaking and it ends the capture too, or press one afterwards
-  to answer the question the bar is holding the words for (`chosenAs`, step 2 of the router's order).
-  Nothing reaches History until the choice is made, since where a capture went is half of what History
-  records -- but the transcript goes to the clipboard the moment the question is asked, so the floor
-  holds while it is open. Nobody answering for 30 s records it as going nowhere rather than Bol picking.
-- Speaking into the bar dictates; typing into it asks. Neither is a setting yet (Phase 3), and the split
-  is what keeps Claude reachable with no route key to reach it by: you are at a keyboard already, so words
-  typed into Bol are meant for Bol, and words spoken into it are meant for wherever you were.
+- **One shortcut, four endings.** `Ending` in main.ts is what a capture is being ended *for*, set by
+  whichever button or key ends it: the Talk shortcut again means `dictate`, ✓ means `copy` (the words,
+  nothing done with them), an action button means that route, and ✕ keeps nothing. There is no second
+  shortcut and no "which route?" state; a button settles it on the spot.
+- **Only the shortcut ending leaves `chosenAs` null, and that is the whole design.** Null means "take
+  the default", and the default path is the one place a command phrase gets a look (step 4). A button
+  is a decision and decisions sit at step 2, above the phrases -- so saying "open the hosts file" and
+  pressing ✓ copies four words rather than running anything.
+- ✕ writes the capture to History tagged `discard`, with its text. A capture happens once, and a cross
+  pressed by mistake should not be the one way to lose one. Nothing is copied and nothing is pasted.
+- Task and Memory are drawn on the bar and disabled. They need an endpoint and an instruction set of
+  their own (docs/voice-routing.md phases 5 and 6); drawing them keeps the bar's shape from changing
+  under the user when they land, and a disabled button says "later" where a missing one says nothing.
+- Speaking into the bar dictates; typing into it (--say, and the tray) asks. The split is about intent:
+  you are at a keyboard already, so words typed into Bol are meant for Bol, and words spoken into it are
+  meant for wherever you were. Ask Claude is now a button rather than the only way to reach him.
 - **The bar dictates by never taking the keyboard, not by handing it back.** It was the other way round
   first — read the foreground, show, take focus, `SetForegroundWindow` back, hide, Ctrl+V — and that
   sequence measured correct in isolation while still failing in use, because every step of it depends on
@@ -127,8 +138,8 @@ the plan and explains why the order is that way round.
   takes no focus is simply the window you were in. Only if Bol itself is in front does the window from
   trigger time stand, and only then is anything handed over.
 - The Talk shortcut ends a capture as well as starting one: pressing it while the bar is listening is
-  `submit()`. It has to be, along with the ✓ and ✕ buttons, because a bar that never has the keyboard
-  never sees Enter or Escape either. The `keydown` handler is still wired and simply never fires.
+  `submit({ as: 'dictate' })`. It has to be, along with the buttons, because a bar that never has the
+  keyboard never sees Enter or Escape either. The `keydown` handler is still wired and never fires.
 - **The control helper's first request costs seconds, not milliseconds** — a PowerShell start and a C#
   compile. `warmControl` pays that at launch, and `readFront` waits longer while the helper has never
   answered (`COLD_WINDOW_BUDGET_MS`). Opening the bar no longer waits on it at all, since there is no

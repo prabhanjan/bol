@@ -1,0 +1,13 @@
+{
+	"dev": null,
+	"prod": "https://agentbol.com",
+	"commands": {
+		"start": "bun run windows",
+		"test": "bun test src/windows",
+		"typecheck": "bun run typecheck",
+		"build": "bun run build:windows",
+		"preview": "bun run preview:windows",
+		"check": "bun run check:windows"
+	},
+	"logins": []
+}

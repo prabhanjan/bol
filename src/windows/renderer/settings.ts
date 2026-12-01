@@ -176,6 +176,7 @@ function drawDictations({ records }: { records: DictationRecord[] }) {
 /** What each route is called where you can see it, and the colour that goes with it. */
 const ROUTE_NAMES: Record<CaptureItem['route'], string> = {
 	dictate: 'Dictation',
+	copy: 'Copied',
 	ask: 'Claude',
 	command: 'Command',
 	discard: 'Dropped',
@@ -857,45 +858,32 @@ function drawTalkKeys({ accelerator }: { accelerator: string }) {
 	for (const node of ['talk-keys', 'talk-keys-2']) drawCaps({ node: $(node), accelerator })
 }
 
-/** The two lists Settings records into: what opens the bar, and what opens it asking where words go. */
-type Which = 'hotkeys' | 'pickHotkeys'
-/** Where each list is drawn, and whether it is allowed to be empty. */
-const LISTS: Record<Which, { node: string; canBeEmpty: boolean }> = {
-	hotkeys: { node: 'hotkeys', canBeEmpty: false },
-	pickHotkeys: { node: 'pick-hotkeys', canBeEmpty: true },
+/** Which shortcut in the list is being recorded, or null when none is. */
+let recordingAt: number | null = null
+
+function hotkeys(): string[] {
+	return current?.hotkeys ?? []
 }
 
-/** Which shortcut is being recorded, in which list, or null when none is. */
-let recording: { which: Which; index: number } | null = null
-
-function keysOf({ which }: { which: Which }): string[] {
-	return current?.[which] ?? []
-}
-
-function drawShortcuts({ which }: { which: Which }) {
-	const list = $(LISTS[which].node)
+function drawHotkeys() {
+	const list = $('hotkeys')
 	list.textContent = ''
-	const keys = keysOf({ which })
-	keys.forEach((shortcut, index) => {
-		const isRecording = recording?.which === which && recording.index === index
+	hotkeys().forEach((shortcut, index) => {
 		const line = element({ tag: 'div', className: 'line' })
 		const button = element({ tag: 'button', className: 'btn recorder' })
-		button.classList.toggle('is-recording', isRecording)
-		if (isRecording) button.textContent = 'Press keys, or use the mouse…'
+		button.classList.toggle('is-recording', recordingAt === index)
+		if (recordingAt === index) button.textContent = 'Press keys, or use the mouse\u2026'
 		else drawCaps({ node: button, accelerator: shortcut })
-		button.addEventListener('click', () =>
-			isRecording ? stopRecording() : startRecording({ which, index }),
-		)
+		button.addEventListener('click', () => (recordingAt === index ? stopRecording() : startRecording({ index })))
 		line.append(button)
-		// The bar's last shortcut cannot go: with no shortcut at all there would be no way back to it. The
-		// other list is allowed to be empty, since nothing is unreachable without it.
-		if (keys.length > 1 || LISTS[which].canBeEmpty) {
+		// The last one cannot go: with no shortcut at all there would be no way back to the bar.
+		if (hotkeys().length > 1) {
 			const remove = element({ tag: 'button', className: 'icon' })
 			remove.title = 'Remove this shortcut'
 			remove.append(icon({ name: 'trash' }))
 			remove.addEventListener('click', () => {
 				stopRecording()
-				saveShortcuts({ which, next: keysOf({ which }).filter((_, at) => at !== index) })
+				saveHotkeys({ next: hotkeys().filter((_, at) => at !== index) })
 			})
 			line.append(remove)
 		}
@@ -904,71 +892,61 @@ function drawShortcuts({ which }: { which: Which }) {
 			list.append(element({ tag: 'div', className: 'refused', text: 'Another app has claimed this one' }))
 		}
 	})
-	const add = element({ tag: 'button', className: 'btn', text: keys.length === 0 ? 'Add one' : 'Add another' })
+	const add = element({ tag: 'button', className: 'btn', text: 'Add another' })
 	add.addEventListener('click', () => {
 		// A blank entry would be a shortcut that does nothing, so the new one starts recording at once.
-		saveShortcuts({ which, next: [...keysOf({ which }), PLACEHOLDER] })
-		startRecording({ which, index: keysOf({ which }).length - 1 })
+		saveHotkeys({ next: [...hotkeys(), PLACEHOLDER] })
+		startRecording({ index: hotkeys().length - 1 })
 	})
 	list.append(add)
-}
-
-function drawHotkeys() {
-	drawShortcuts({ which: 'hotkeys' })
-	drawShortcuts({ which: 'pickHotkeys' })
 }
 
 /** What a shortcut shows while it has never been recorded. It is never registered. */
 const PLACEHOLDER = 'Unset'
 
-function saveShortcuts({ which, next }: { which: Which; next: string[] }) {
-	if (current != null) {
-		if (which === 'hotkeys') current.hotkeys = next
-		else current.pickHotkeys = next
-	}
-	save({ change: which === 'hotkeys' ? { hotkeys: next } : { pickHotkeys: next } })
-	drawShortcuts({ which })
-	if (which === 'hotkeys') drawTalkKeys({ accelerator: next[0] ?? '' })
+function saveHotkeys({ next }: { next: string[] }) {
+	if (current != null) current.hotkeys = next
+	save({ change: { hotkeys: next } })
+	drawHotkeys()
+	drawTalkKeys({ accelerator: next[0] ?? '' })
 }
 
-function startRecording({ which, index }: { which: Which; index: number }) {
-	recording = { which, index }
+function startRecording({ index }: { index: number }) {
+	recordingAt = index
 	// Electron answers the shortcut before the window does, and the mouse watcher would open the bar on a
 	// tilt, so both are held back until this is over.
 	send({ input: { type: 'recording', isOn: true } })
-	drawShortcuts({ which })
+	drawHotkeys()
 }
 
 function stopRecording() {
-	if (recording == null) return
-	const { which, index } = recording
+	if (recordingAt == null) return
 	// A shortcut that was added but never recorded would sit in the list doing nothing.
-	const next = keysOf({ which }).filter((shortcut, at) => !(at === index && shortcut === PLACEHOLDER))
-	recording = null
+	const next = hotkeys().filter((shortcut, at) => !(at === recordingAt && shortcut === PLACEHOLDER))
+	recordingAt = null
 	send({ input: { type: 'recording', isOn: false } })
-	if (next.length !== keysOf({ which }).length) saveShortcuts({ which, next })
-	else drawShortcuts({ which })
+	if (next.length !== hotkeys().length) saveHotkeys({ next })
+	else drawHotkeys()
 }
 
 function record({ shortcut }: { shortcut: string }) {
-	if (recording == null) return
-	const { which, index } = recording
-	recording = null
+	const index = recordingAt
+	if (index == null) return
+	recordingAt = null
 	send({ input: { type: 'recording', isOn: false } })
-	saveShortcuts({ which, next: keysOf({ which }).map((old, at) => (at === index ? shortcut : old)) })
+	saveHotkeys({ next: hotkeys().map((old, at) => (at === index ? shortcut : old)) })
 }
 
 /** Shows what is held so far, or why a key was refused, without ending the recording. */
 function sayWhileRecording({ text }: { text: string }) {
-	if (recording == null) return
-	const button = $(LISTS[recording.which].node).querySelectorAll('button.recorder')[recording.index]
+	const button = $('hotkeys').querySelectorAll('button.recorder')[recordingAt ?? 0]
 	if (button != null) button.textContent = text
 }
 
 window.addEventListener(
 	'keydown',
 	(event) => {
-		if (recording == null) return
+		if (recordingAt == null) return
 		event.preventDefault()
 		event.stopPropagation()
 		const held = modifiers({ event })
@@ -995,7 +973,7 @@ window.addEventListener(
 window.addEventListener(
 	'mousedown',
 	(event) => {
-		if (recording == null) return
+		if (recordingAt == null) return
 		const input = { 1: 'Middle', 3: 'Back', 4: 'Forward' }[event.button]
 		if (input == null) return
 		event.preventDefault()
@@ -1008,7 +986,7 @@ window.addEventListener(
 window.addEventListener(
 	'wheel',
 	(event) => {
-		if (recording == null) return
+		if (recordingAt == null) return
 		// Only sideways: a vertical scroll is far too easy to trigger by accident to be a shortcut.
 		if (event.deltaX === 0) return sayWhileRecording({ text: 'Tilt the wheel sideways, not up and down' })
 		event.preventDefault()

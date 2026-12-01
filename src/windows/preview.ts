@@ -67,20 +67,6 @@ const BAR_SCENES: { name: string; events: HostEvent[] }[] = [
 		],
 	},
 	{
-		// Started with the shortcut that asks: the words are in, and nothing has been done with them yet.
-		name: 'bar-choosing',
-		events: [
-			{ type: 'routes', isOn: true },
-			{ type: 'listen' },
-			{ type: 'state', state: 'choosing' },
-			{
-				type: 'transcript',
-				text: 'Remind the team that the invoices are due on Friday and nobody has signed off the last batch.',
-				isFinal: true,
-			},
-		],
-	},
-	{
 		name: 'bar-error',
 		events: [
 			{ type: 'state', state: 'idle' },
@@ -135,8 +121,7 @@ void app.whenReady().then(async () => {
 	// The voice bar, over a mid-tone background so it looks the way it sits over a desktop.
 	const bar = new BrowserWindow({
 		width: 760,
-		// The same ceiling the real bar has, so a picture shows what a long instruction really looks like.
-		height: 520,
+		height: 160,
 		show: false,
 		frame: false,
 		backgroundColor: '#3a3f46',
@@ -157,6 +142,12 @@ void app.whenReady().then(async () => {
 		bar.webContents.send(HOST_CHANNEL, { type: 'hide' } satisfies HostEvent)
 		await wait({ ms: 250 })
 		for (const event of scene.events) bar.webContents.send(HOST_CHANNEL, event)
+		await wait({ ms: 250 })
+		// The real window is sized to the bar, so a picture of a fixed one would be mostly nothing.
+		const tall = await bar.webContents.executeJavaScript(
+			"Math.ceil(document.querySelector('#bar').getBoundingClientRect().height) + 48",
+		)
+		bar.setSize(760, Math.max(120, Number(tall)))
 		await shoot({ window: bar, name: scene.name })
 	}
 	bar.hide()

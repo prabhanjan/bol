@@ -219,6 +219,12 @@ describe('spoken commands', () => {
 		expect(decide({ capture, commands: COMMANDS }).route).toBe('dictate')
 	})
 
+	test('the tick is a chosen route like any other', () => {
+		// Copy is a decision, so a command phrase in the words is just words.
+		const capture = spoken({ text: 'open hosts', chosenAs: 'copy' })
+		expect(decide({ capture, commands: COMMANDS }).route).toBe('copy')
+	})
+
 	test('a route chosen by hand beats the default', () => {
 		const capture = spoken({ text: 'what is on my calendar', chosenAs: 'ask' })
 		expect(decide({ capture, defaultRoute: 'dictate' }).route).toBe('ask')

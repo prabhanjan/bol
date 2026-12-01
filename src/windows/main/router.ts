@@ -9,7 +9,7 @@
 // order is the design: docs/voice-routing.md explains why it is this way round.
 
 /** Where a capture can end up. The rest of docs/voice-routing.md's routes arrive with their phases. */
-export type RouteName = 'discard' | 'dictate' | 'ask' | 'command'
+export type RouteName = 'discard' | 'dictate' | 'copy' | 'ask' | 'command'
 
 /** As much of a command as the router needs to know: what it is called and what you say to reach it. */
 export type CommandPhrases = { name: string; say: string[] }
@@ -27,9 +27,9 @@ export type Capture = {
 	 */
 	startedAs: RouteName | null
 	/**
-	 * The route picked by hand for this capture, with the bar's own buttons. Nothing is guessing here, so
-	 * it beats everything below it: having said where these words go, "open the hosts file" is three words
-	 * you said and not a command you ran.
+	 * The route picked by hand for this capture, with one of the bar's buttons. Nothing is guessing here,
+	 * so it beats everything below it, the command phrases included. Pressing the shortcut again leaves it
+	 * null on purpose: that ending is the default one, and the default is where commands get their look.
 	 */
 	chosenAs?: RouteName | null
 	/**

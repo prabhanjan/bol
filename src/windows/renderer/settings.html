@@ -717,6 +717,11 @@
 				background: color-mix(in srgb, var(--good) 14%, transparent);
 			}
 
+			.tag.copy {
+				color: var(--good);
+				background: color-mix(in srgb, var(--good) 10%, transparent);
+			}
+
 			.tag.ask {
 				color: var(--accent);
 				background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1487,16 +1492,6 @@
 							</div>
 							<div class="row">
 								<div class="label">
-									<svg><use href="#i-wand" /></svg>
-									<div>
-										<b>Talk and choose</b
-										><span>The same bar, but it asks where the words go</span>
-									</div>
-								</div>
-								<div class="control wide shortcuts" id="pick-hotkeys"></div>
-							</div>
-							<div class="row">
-								<div class="label">
 									<svg><use href="#i-chat" /></svg>
 									<div><b>Try it</b><span>Opens the bar from here</span></div>
 								</div>
@@ -1541,9 +1536,10 @@
 						</div>
 						<div class="note">
 							The bar never takes the keyboard, so the box you were typing in keeps it and Enter and Esc
-							never reach Bol at all. That is what lets a dictation land where you already were. Everything
-							the bar can do is either a shortcut from anywhere or a button on the bar itself — including
-							Dictate and Ask Claude, which appear when a capture was started by “Talk and choose”.
+							never reach Bol at all. That is what lets a dictation land where you already were, and it
+							means everything else is a button on the bar: ✓ keeps the words without pasting them, ✕
+							keeps none of them, and Ask Claude sends them to Claude instead. Task and Memory are drawn
+							beside it and wait for settings of their own.
 						</div>
 					</div>
 
@@ -1637,6 +1633,7 @@
 					<div class="chips" id="history-filters" style="width: fit-content">
 						<button data-filter="all" aria-pressed="true">All</button>
 						<button data-filter="dictate" aria-pressed="false">Dictation</button>
+						<button data-filter="copy" aria-pressed="false">Copied</button>
 						<button data-filter="ask" aria-pressed="false">Claude</button>
 						<button data-filter="command" aria-pressed="false">Commands</button>
 						<button data-filter="discard" aria-pressed="false">Dropped</button>

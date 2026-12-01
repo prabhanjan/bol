@@ -25,7 +25,6 @@
 
 			html,
 			body {
-				height: 100%;
 				background: transparent;
 				overflow: hidden;
 				-webkit-user-select: none;
@@ -52,7 +51,6 @@
 				display: flex;
 				flex-direction: column;
 				gap: 12px;
-				max-height: 100%;
 				opacity: 0;
 				transform: translateY(10px);
 				transition:
@@ -170,26 +168,21 @@
 			}
 
 			/*
-			 * Where the words go, when the capture was started by the shortcut that asks. Up from the moment
-			 * it opens, so a route can be picked while still speaking, and still up afterwards, which is when
-			 * it is the only thing left to do.
+			 * What else these words could be. On the bar from the moment it opens, rather than behind a second
+			 * shortcut: pressing one ends the capture and sends it there. Task and Memory wait for their own
+			 * settings, so they are drawn and disabled rather than left out -- the bar keeps its shape.
 			 */
-			#routes {
+			#actions {
 				display: none;
 				gap: 8px;
 				flex: none;
 			}
 
-			body.has-routes #routes {
+			body.state-listening #actions {
 				display: flex;
 			}
 
-			body.state-thinking #routes,
-			body.state-speaking #routes {
-				display: none;
-			}
-
-			#routes button {
+			#actions button {
 				flex: none;
 				padding: 7px 15px;
 				border: 1px solid var(--border);
@@ -202,27 +195,21 @@
 				cursor: pointer;
 			}
 
-			#routes button:hover {
+			#actions button:hover:not(:disabled) {
 				background: rgba(255, 255, 255, 0.16);
 			}
 
-			/* Nothing else is left to do by then, so they stop being an aside. */
-			body.state-choosing #routes button {
-				border-color: rgba(217, 119, 87, 0.55);
-				background: rgba(217, 119, 87, 0.14);
+			#actions button:disabled {
+				color: var(--muted);
+				cursor: default;
 			}
 
-			/*
-			 * Grows with what is being said, up to the window, and then scrolls with the newest words in
-			 * view. It used to stop at three lines and hide the rest, which is no way to watch a long
-			 * instruction being transcribed: `flex` lets the bar size itself to the words instead.
-			 */
 			#heard {
 				font-size: 22px;
 				line-height: 1.3;
 				font-weight: 500;
 				min-height: 29px;
-				flex: 1 1 auto;
+				max-height: 300px;
 				overflow-y: auto;
 			}
 
@@ -286,16 +273,17 @@
 				<div id="meter"><i></i><i></i><i></i><i></i><i></i></div>
 				<div id="status">Listening</div>
 				<div id="hint"></div>
-				<button id="send" type="button" title="Send what you said">✓</button>
+				<button id="send" type="button" title="Copy the words">✓</button>
 				<button id="stop" type="button" title="Stop">✕</button>
 			</div>
 			<div id="heard" data-placeholder="Say what you need…"></div>
-			<div id="routes">
-				<button type="button" data-route="dictate">Dictate</button>
-				<button type="button" data-route="ask">Ask Claude</button>
-			</div>
 			<div id="reply"></div>
 			<div id="activity"></div>
+			<div id="actions">
+				<button type="button" data-end="task" disabled title="Coming with its own settings">Task</button>
+				<button type="button" data-end="memory" disabled title="Coming with its own settings">Memory</button>
+				<button type="button" data-end="ask">Ask Claude</button>
+			</div>
 		</div>
 		<script type="module" src="hud.js"></script>
 	</body>

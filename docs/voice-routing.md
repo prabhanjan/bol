@@ -448,19 +448,26 @@ Each one is shippable on its own.
 2.6. **The bar stops taking focus.** ✅ See the correction under R1. It changes what R3 can be: a bar
    without the keyboard cannot see a route *key* at all.
 
-2.7. **Choosing a route by hand.** ✅ A second shortcut list (`pickHotkeys`, Ctrl+Alt+K by default) opens
-   the same bar with the routes on it. Press one while still speaking and it also ends the capture; press
-   one afterwards and it answers the question the bar is holding the words for. `chosenAs` is step 2 of
-   the order — under the gates, over the command phrases — because having said where the words go,
-   "open the hosts file" is four words you said, not a command you ran.
+2.7. **One bar, four endings.** ✅ The second shortcut lasted one evening. Ctrl+Alt+J opens the bar and,
+   pressed again, dictates; ✓ copies the words without pasting them; ✕ keeps none of them; and the
+   action buttons along the bottom send the capture somewhere else instead. `chosenAs` is step 2 of the
+   router's order, so a button beats a command phrase -- and the shortcut ending deliberately leaves it
+   null, because the default path is where phrases get their look. That is the only place commands can
+   live now that there is one trigger: say "open hosts" and press the shortcut and it runs; say it and
+   press ✓ and it is two words you copied.
 
-   This is R3's *job* done with buttons rather than keys, which is the shape phase 2.6 forced and, on
-   reflection, the better one: a key has to be learnt and a button can be read. The gates still come
-   first, so choosing where a cough goes does not make it worth sending. And nothing is logged to History
-   until the choice is made — where a capture went is half of what History records — while the transcript
-   goes to the clipboard the moment the question is asked, so the floor holds with the question open. If
-   nobody answers within 30 s the bar gives up and records it as going nowhere, rather than deciding on
-   your behalf, which is the one thing the shortcut exists to prevent.
+   ✕ still writes the capture to History, tagged discarded. A capture happens once, and a cross pressed
+   by mistake should not be the one way to lose one.
+
+   The bar's window is now sized to the bar. It was 760×520 of mostly transparent window, made
+   click-through so it would not eat clicks meant for the app beneath and un-click-through again on
+   mousemove -- and its own buttons did not work. A measured run showed a synthesised click landing on
+   the tick, which is the second time in this document a mechanism has measured correct and failed in
+   use. So it is gone: the page reports the height it drew, the window becomes exactly that, and the
+   buttons are ordinary buttons on an ordinary window.
+
+   Task and Memory are drawn and disabled, waiting for phases 5 and 6. A disabled button says "later";
+   a missing one says nothing, and the bar would change shape under the user when they arrive.
 
 3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
    without the bar needing focus. Together with the task endpoint and the memory formatter behind them,

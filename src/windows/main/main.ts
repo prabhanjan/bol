@@ -30,7 +30,7 @@ import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './ca
 import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type Command } from './commands'
 import { deliverText } from './deliver'
 import { route, type Capture, type Decision, type RouteName } from './router'
-import { NO_SPEECH, VoiceActivity, type Speech } from './voice-activity'
+import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction, type Front } from './control'
 import { Dictation } from './dictation'
 import { checkHealth, type HealthItem } from './health'
@@ -100,13 +100,20 @@ const FRONT_WINDOW_BUDGET_MS = 400
  */
 const COLD_WINDOW_BUDGET_MS = 4_000
 /**
- * How long the bar waits to be told where a capture goes before it gives up on being answered. It then
- * does nothing with it: the words are on the clipboard already, and sending them somewhere after being
- * asked not to decide would be the one thing this shortcut exists to prevent.
+ * The bar is this wide, sits this far off the bottom, and is never shorter than this. Its height is
+ * whatever the page says it has drawn (`size`), because a window larger than what is painted in it is a
+ * window that swallows clicks meant for the app underneath -- and the bar sits over a text box.
  */
-const CHOICE_GIVE_UP_MS = 30_000
+const BAR_WIDTH = 760
+const BAR_MARGIN = 40
+const MIN_BAR_HEIGHT = 120
 
-type State = 'idle' | 'listening' | 'choosing' | 'thinking' | 'speaking'
+type State = 'idle' | 'listening' | 'thinking' | 'speaking'
+/**
+ * What a capture is being ended for. `dictate` is the Talk shortcut itself and the only one a command
+ * phrase gets a say in, because it is the default rather than a choice; the others are buttons.
+ */
+type Ending = 'dictate' | 'copy' | 'ask'
 
 let config: Config = readConfig()
 let window: BrowserWindow | null = null
@@ -116,11 +123,7 @@ let tray: Tray | null = null
 /** Shortcuts Windows would not give Bol, usually because another app got there first. */
 let refusedHotkeys: string[] = []
 /** The mouse half of the Talk shortcut; it only runs a hook while a mouse binding exists. */
-const mouseWatcher = new MouseWatcher({
-	onTrigger: (input) => void triggered({ by: input, isPicking: pickMouseInputs.has(input) }),
-})
-/** The mouse controls bound to the pick shortcut, so a trigger knows which list it came from. */
-const pickMouseInputs = new Set<string>()
+const mouseWatcher = new MouseWatcher({ onTrigger: (input) => void triggered({ by: input }) })
 let brain: Brain | null = null
 /** What the Assistant pane's Engine badge says. The brain reports `ready` once it is up. */
 let brainState: 'ready' | 'restarting' = 'restarting'
@@ -152,13 +155,8 @@ let activity: VoiceActivity | null = null
  * the fallback for a capture that ends with one of Bol's own windows in front.
  */
 let wasInFront: Front | null = null
-/** Whether this capture ends by asking where the words go, rather than taking the default route. */
-let isPicking = false
-/** The route chosen by hand, if one was chosen before the capture ended. */
-let chosenRoute: RouteName | null = null
-/** A finished capture with nowhere to go yet, held while the bar waits to be told. */
-let pending: { capture: Capture; commands: Command[]; speech: Speech } | null = null
-let choiceTimer: NodeJS.Timeout | null = null
+/** What the capture in progress is being ended for; set by whichever button or key ends it. */
+let ending: Ending = 'dictate'
 /** Rises with every request, so the brain can tell which one an answer belongs to. */
 let seq = 0
 /** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
@@ -180,14 +178,9 @@ function cancelHide() {
 
 function hideBar() {
 	cancelHide()
-	cancelChoice()
-	pending = null
-	isPicking = false
-	chosenRoute = null
+	ending = 'dictate'
 	generation++
 	send({ event: { type: 'hide' } })
-	// Whatever the pointer was over, it is not over the bar now.
-	window?.setIgnoreMouseEvents(true, { forward: true })
 	window?.hide()
 	setState({ next: 'idle' })
 }
@@ -201,10 +194,9 @@ function hideBarSoon() {
 
 function createWindow() {
 	const bar = new BrowserWindow({
-		width: 760,
-		// Room for a long instruction. The bar is drawn at the bottom of this window and grows upward, so
-		// the height is a ceiling for a sentence that keeps going, not the size of anything.
-		height: 520,
+		width: BAR_WIDTH,
+		// A starting height only. The page reports what it actually drew and the window becomes that.
+		height: MIN_BAR_HEIGHT,
 		show: false,
 		frame: false,
 		transparent: true,
@@ -227,10 +219,6 @@ function createWindow() {
 	})
 	bar.setAlwaysOnTop(true, 'screen-saver')
 	bar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-	// Mostly transparent, but still a window: left alone it would swallow every click in the lower middle of
-	// the screen -- including the one on the text box you are about to dictate into. The renderer asks for
-	// clicks back while the pointer is over the bar itself, so its own buttons still work.
-	bar.setIgnoreMouseEvents(true, { forward: true })
 	void bar.loadFile(join(HERE, 'hud.html'))
 	bar.on('closed', () => {
 		window = null
@@ -243,11 +231,21 @@ function createWindow() {
 	window = bar
 }
 
-function placeWindow() {
+/**
+ * Bottom centre, and exactly as tall as the page says the bar is. Sizing the window to what is painted
+ * is what lets it take clicks like any other window: no empty margin is left over to swallow one.
+ */
+function placeWindow({ height }: { height?: number } = {}) {
 	if (window == null) return
 	const work = screen.getPrimaryDisplay().workArea
-	const [width = 760, height = 520] = window.getSize()
-	window.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 40))
+	const asked = Math.round(height ?? window.getSize()[1] ?? MIN_BAR_HEIGHT)
+	const tall = Math.max(MIN_BAR_HEIGHT, Math.min(asked, work.height - BAR_MARGIN * 2))
+	window.setBounds({
+		width: BAR_WIDTH,
+		height: tall,
+		x: Math.round(work.x + (work.width - BAR_WIDTH) / 2),
+		y: Math.round(work.y + work.height - tall - BAR_MARGIN),
+	})
 }
 
 // The dictation pill ──────────────────────────────────────────────────────────
@@ -561,25 +559,21 @@ function spokenText(): string {
  * A press that opens the bar and a press that is never delivered look identical from the outside — the
  * bar just sits there — and this is the line that tells them apart.
  */
-async function triggered({ by, isPicking: isPick = false }: { by: string; isPicking?: boolean }) {
-	log({ msg: `talk: ${by} pressed while ${state}${isPick ? ' (choose)' : ''}` })
-	await openBar({ isPicking: isPick })
+async function triggered({ by }: { by: string }) {
+	log({ msg: `talk: ${by} pressed while ${state}` })
+	await openBar()
 }
 
-async function openBar({ isPicking: isPick = false }: { isPicking?: boolean } = {}) {
+async function openBar() {
 	cancelHide()
 	if (window == null) createWindow()
 	if (state !== 'idle') {
-		// Already up: pressing again means "that is all I wanted to say". The pick shortcut says that too,
-		// and adds "and ask me where it goes" -- so it can be reached for halfway through an ordinary capture.
-		if (state === 'listening') {
-			if (isPick) isPicking = true
-			submit()
-		} else log({ msg: `talk: ignored, the bar is ${state}` })
+		// Already up: pressing it again means "that is all I wanted to say", and the shortcut means dictate.
+		if (state === 'listening') submit({ as: 'dictate' })
+		else log({ msg: `talk: ignored, the bar is ${state}` })
 		return
 	}
-	isPicking = isPick
-	chosenRoute = null
+	ending = 'dictate'
 	placeWindow()
 	// showInactive, never show: whatever you were typing in keeps the keyboard. Nothing is taken, so nothing
 	// has to be handed back, and the paste has no race with the focus to lose.
@@ -601,7 +595,6 @@ async function openBar({ isPicking: isPick = false }: { isPicking?: boolean } = 
 	// It should never have the focus. If this ever says it does, that is the bug, and this is where it shows.
 	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
-	send({ event: { type: 'routes', isOn: isPicking } })
 	send({ event: { type: 'listen' } })
 
 	const token = await accessToken({ isUserAction: true })
@@ -635,9 +628,10 @@ async function openBar({ isPicking: isPick = false }: { isPicking?: boolean } = 
 	session.start({ token })
 }
 
-/** Enter: stop capturing, let the recognizer flush, then send what it heard. */
-function submit() {
+/** Stop capturing, let the recognizer flush, then do with the words whatever `as` asked for. */
+function submit({ as }: { as: Ending }) {
 	if (state !== 'listening') return
+	ending = as
 	send({ event: { type: 'stopCapture' } })
 	setState({ next: 'thinking' })
 	if (listening == null) return finishListening()
@@ -660,7 +654,9 @@ function finishListening() {
 		voicedMs: speech.voicedMs,
 		longestRunMs: speech.longestRunMs,
 		startedAs: null,
-		chosenAs: chosenRoute,
+		// The shortcut leaves this null on purpose: it is the default ending, and the default is the one
+		// place a command phrase gets a look. A button is a decision, and a decision beats a phrase.
+		chosenAs: ending === 'dictate' ? null : ending,
 	}
 	const { list: commands } = readCommands()
 	const decision = route({
@@ -678,91 +674,11 @@ function finishListening() {
 		hideBar()
 		return
 	}
-	if (isPicking && chosenRoute == null) return askWhere({ capture, commands, speech, text: decision.text })
 	logCapture({ capture, decision, source: 'bar', speech })
 	void sendCaptures()
 	log({ msg: `heard: ${decision.text} → ${decision.route} (${decision.reason})` })
 	send({ event: { type: 'transcript', text: decision.text, isFinal: true } })
 	act({ decision, commands })
-}
-
-function cancelChoice() {
-	if (choiceTimer != null) clearTimeout(choiceTimer)
-	choiceTimer = null
-}
-
-/**
- * Hold the words and ask. Nothing is logged to History yet, because where a capture went is half of what
- * History is for and that is exactly what has not been settled -- but the transcript goes to the
- * clipboard now, so the floor holds while the question is open: the words exist somewhere reachable
- * before anybody has to answer anything.
- */
-function askWhere({
-	capture,
-	commands,
-	speech,
-	text,
-}: {
-	capture: Capture
-	commands: Command[]
-	speech: Speech
-	text: string
-}) {
-	pending = { capture, commands, speech }
-	clipboard.writeText(text)
-	setState({ next: 'choosing' })
-	send({ event: { type: 'transcript', text, isFinal: true } })
-	log({ msg: `heard: ${text} -> waiting to be told where it goes` })
-	cancelChoice()
-	choiceTimer = setTimeout(giveUpOnChoice, CHOICE_GIVE_UP_MS)
-}
-
-/**
- * A route button. Pressed while the bar is still listening it means "this one, and I am done"; pressed
- * after, it answers the question the bar is holding the words for.
- */
-function chooseRoute({ route: chosen }: { route: RouteName }) {
-	if (state === 'listening') {
-		chosenRoute = chosen
-		submit()
-		return
-	}
-	if (state !== 'choosing' || pending == null) return
-	cancelChoice()
-	const { commands, speech } = pending
-	const capture = { ...pending.capture, chosenAs: chosen }
-	pending = null
-	const decision = route({
-		capture,
-		gates: gatesFrom({ config }),
-		defaultRoute: SPOKEN_ROUTE,
-		commands: phrasesOf({ commands }),
-	})
-	logCapture({ capture, decision, source: 'bar', speech })
-	void sendCaptures()
-	log({ msg: `chose: ${decision.text} -> ${decision.route}` })
-	setState({ next: 'thinking' })
-	act({ decision, commands })
-}
-
-/**
- * Nobody answered. Bol does not get to decide instead -- that is what was asked of it -- so the capture
- * is recorded as going nowhere and the bar goes away. The words are still on the clipboard and in
- * History, which is the whole of what was promised.
- */
-function giveUpOnChoice() {
-	if (state !== 'choosing' || pending == null) return
-	const { capture, speech } = pending
-	pending = null
-	const decision: Decision = {
-		route: 'discard',
-		text: capture.text.trim(),
-		reason: 'nobody said where it goes',
-	}
-	logCapture({ capture, decision, source: 'bar', speech })
-	void sendCaptures()
-	log({ msg: `bar: nobody chose, left on the clipboard: ${decision.text}` })
-	hideBar()
 }
 
 /**
@@ -772,6 +688,13 @@ function giveUpOnChoice() {
 function act({ decision, commands }: { decision: Decision; commands: Command[] }) {
 	if (decision.route === 'dictate') {
 		void dictate({ text: decision.text })
+		return
+	}
+	if (decision.route === 'copy') {
+		// The tick: the words, and nothing done with them. Useful exactly when there is no box to paste into.
+		clipboard.writeText(decision.text)
+		log({ msg: `copied: ${decision.text}` })
+		hideBar()
 		return
 	}
 	if (decision.route !== 'command') {
@@ -863,10 +786,34 @@ async function dictate({ text }: { text: string }) {
 	}
 }
 
-/** Escape: stop whatever is happening and put the bar away. */
+/**
+ * Whatever was said before the cross was pressed, written down and tagged as discarded. Nothing is
+ * copied and nothing is pasted -- but a capture exists once, and a cross pressed by mistake should not
+ * be the one way to lose one.
+ */
+function rememberDropped() {
+	const text = spokenText().trim()
+	if (text === '') return
+	const speech = activity?.measure() ?? NO_SPEECH
+	const capture: Capture = {
+		text,
+		capturedMs: speech.capturedMs,
+		voicedMs: speech.voicedMs,
+		longestRunMs: speech.longestRunMs,
+		startedAs: null,
+		chosenAs: null,
+	}
+	const decision: Decision = { route: 'discard', text, reason: 'you pressed the cross' }
+	logCapture({ capture, decision, source: 'bar', speech })
+	void sendCaptures()
+	log({ msg: `bar: dropped by hand: ${text}` })
+}
+
+/** The cross: stop whatever is happening and put the bar away, keeping nothing. */
 function cancel() {
-	log({ msg: `bar: stopped while ${state}` })
 	send({ event: { type: 'stopCapture' } })
+	if (state === 'listening') rememberDropped()
+	else log({ msg: `bar: stopped while ${state}` })
 	activity = null
 	listening?.cancel()
 	listening = null
@@ -1024,31 +971,23 @@ function registerHotkeys() {
 	globalShortcut.unregisterAll()
 	const refused: string[] = []
 	const mouse: string[] = []
-	pickMouseInputs.clear()
-	for (const [shortcuts, isPicking] of [
-		[config.hotkeys, false],
-		[config.pickHotkeys, true],
-	] as const) {
-		for (const shortcut of shortcuts) {
-			const input = mouseInput({ shortcut })
-			if (input != null) {
-				mouse.push(input)
-				if (isPicking) pickMouseInputs.add(input)
-				continue
-			}
-			let registered = false
-			try {
-				registered = globalShortcut.register(shortcut, () => void triggered({ by: shortcut, isPicking }))
-			} catch (e) {
-				log({ msg: `hotkey: ${shortcut} is not a shortcut Windows understands (${(e as Error).message})` })
-			}
-			if (!registered) refused.push(shortcut)
+	for (const shortcut of config.hotkeys) {
+		const input = mouseInput({ shortcut })
+		if (input != null) {
+			mouse.push(input)
+			continue
 		}
+		let registered = false
+		try {
+			registered = globalShortcut.register(shortcut, () => void triggered({ by: shortcut }))
+		} catch (e) {
+			log({ msg: `hotkey: ${shortcut} is not a shortcut Windows understands (${(e as Error).message})` })
+		}
+		if (!registered) refused.push(shortcut)
 	}
 	refusedHotkeys = refused
 	mouseWatcher.watch({ inputs: mouse })
-	const all = [...config.hotkeys, ...config.pickHotkeys]
-	const taken = all.filter((shortcut) => !refused.includes(shortcut))
+	const taken = config.hotkeys.filter((shortcut) => !refused.includes(shortcut))
 	log({ msg: `hotkey: ${taken.length === 0 ? 'none registered' : taken.join(', ')}` })
 	if (refused.length > 0) log({ msg: `hotkey: refused ${refused.join(', ')}` })
 }
@@ -1131,16 +1070,11 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 		case 'level':
 			if (dictation?.isActive === true) sendPill({ event: { type: 'level', level: message.level } })
 			break
-		case 'pointer':
-			// Clicks land on the bar only while the pointer is on it; everywhere else they go straight through
-			// to the app underneath, which is the one being dictated into.
-			window?.setIgnoreMouseEvents(!message.isOver, { forward: true })
+		case 'size':
+			placeWindow({ height: message.height })
 			break
-		case 'route':
-			chooseRoute({ route: message.route })
-			break
-		case 'submit':
-			submit()
+		case 'end':
+			submit({ as: message.how })
 			break
 		case 'cancel':
 			cancel()

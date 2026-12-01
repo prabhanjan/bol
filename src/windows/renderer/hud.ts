@@ -15,7 +15,6 @@ declare global {
 const STATUS: Record<string, string> = {
 	idle: 'Done',
 	listening: 'Listening',
-	choosing: 'Where to?',
 	thinking: 'Working',
 	speaking: 'Speaking',
 }
@@ -30,13 +29,11 @@ const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
 const sendButton = document.querySelector<HTMLButtonElement>('#send')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
-const routeButtons = [...document.querySelectorAll<HTMLButtonElement>('#routes button')]
+const actionButtons = [...document.querySelectorAll<HTMLButtonElement>('#actions button')]
 
 let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
 let hotkey = ''
-/** Whether this capture ends by being told where it goes, which is what puts the routes on screen. */
-let hasRoutes = false
 let capture: { context: AudioContext; stream: MediaStream } | null = null
 
 function send({ event }: { event: WindowEvent }) {
@@ -127,15 +124,9 @@ function speak({ text }: { text: string }) {
 // The bar ─────────────────────────────────────────────────────────────────────
 
 function setState({ state }: { state: string }) {
-	body.className = `is-open state-${state}${hasRoutes ? ' has-routes' : ''}`
+	body.className = `is-open state-${state}`
 	statusLabel.textContent = STATUS[state] ?? ''
-	// While it is being chosen, the one thing worth saying is that nothing is riding on the answer.
-	hint.textContent =
-		state === 'choosing'
-			? 'Already on the clipboard'
-			: state === 'listening' && hotkey !== ''
-				? `${hotkey} to send`
-				: ''
+	hint.textContent = state === 'listening' && hotkey !== '' ? `${hotkey} to dictate` : ''
 }
 
 function reset() {
@@ -151,10 +142,6 @@ window.bol.onEvent((event) => {
 		case 'config':
 			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
 			hotkey = event.hotkey
-			break
-		case 'routes':
-			hasRoutes = event.isOn
-			body.classList.toggle('has-routes', event.isOn)
 			break
 		case 'listen':
 			reset()
@@ -196,8 +183,6 @@ window.bol.onEvent((event) => {
 			reply.classList.add('is-error')
 			break
 		case 'hide':
-			isPointerOverBar = false
-			hasRoutes = false
 			stopCapture()
 			speechSynthesis.cancel()
 			body.classList.remove('is-open')
@@ -208,39 +193,37 @@ window.bol.onEvent((event) => {
 	}
 })
 
-// The bar has no keyboard of its own, so these two are how a capture is sent or stopped with the pointer.
-sendButton.addEventListener('click', () => send({ event: { type: 'submit' } }))
-// Clicked while still listening it also ends the capture; clicked after, it answers the question.
-for (const button of routeButtons) {
-	const route = button.dataset['route']
-	if (route !== 'dictate' && route !== 'ask') continue
-	button.addEventListener('click', () => send({ event: { type: 'route', route } }))
-}
+// The bar has no keyboard of its own, so every way out of a capture is a button or the Talk shortcut.
+sendButton.addEventListener('click', () => send({ event: { type: 'end', how: 'copy' } }))
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
+for (const button of actionButtons) {
+	const how = button.dataset['end']
+	// Task and Memory are drawn but disabled until they have settings of their own to be sent with.
+	if (how !== 'ask') continue
+	button.addEventListener('click', () => send({ event: { type: 'end', how } }))
+}
 
 /**
- * The window lets the pointer straight through to the app underneath, so a click meant for a text box
- * behind the bar still reaches it. That has to be lifted while the pointer is over the bar, or its own
- * buttons would be unclickable; Electron keeps forwarding mousemove while clicks are ignored, which is
- * what makes knowing the difference possible at all.
+ * The window is sized to the bar, not the other way round, so the page has to say how tall it has
+ * drawn itself. Any window bigger than what is painted in it is transparent nothing sitting over the
+ * app being dictated into, quietly taking the clicks meant for its text box.
  */
-let isPointerOverBar = false
-function tellPointer({ isOver }: { isOver: boolean }) {
-	if (isOver === isPointerOverBar) return
-	isPointerOverBar = isOver
-	send({ event: { type: 'pointer', isOver } })
+const PAGE_PADDING = 24
+let toldHeight = 0
+function reportSize() {
+	const height = Math.ceil(bar.getBoundingClientRect().height) + PAGE_PADDING * 2
+	if (height === toldHeight) return
+	toldHeight = height
+	send({ event: { type: 'size', height } })
 }
-window.addEventListener('mousemove', (mouseEvent) => {
-	const under = document.elementFromPoint(mouseEvent.clientX, mouseEvent.clientY)
-	tellPointer({ isOver: under != null && bar.contains(under) })
-})
+new ResizeObserver(() => reportSize()).observe(bar)
 
 // Still wired, for the one case the bar can be focused: nothing else reaches it, and nothing is lost if
 // it never fires.
 window.addEventListener('keydown', (keyEvent) => {
 	if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
 		keyEvent.preventDefault()
-		send({ event: { type: 'submit' } })
+		send({ event: { type: 'end', how: 'dictate' } })
 	} else if (keyEvent.key === 'Escape') {
 		keyEvent.preventDefault()
 		send({ event: { type: 'cancel' } })

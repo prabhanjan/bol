@@ -17,9 +17,7 @@ export type HostEvent =
 	| { type: 'stopCapture' }
 	/** Capture for dictation: the microphone runs, the bar stays out of sight. */
 	| { type: 'captureOnly' }
-	| { type: 'state'; state: 'idle' | 'listening' | 'choosing' | 'thinking' | 'speaking' }
-	/** Whether this capture ends with a choice, so the bar shows the routes to choose between. */
-	| { type: 'routes'; isOn: boolean }
+	| { type: 'state'; state: 'idle' | 'listening' | 'thinking' | 'speaking' }
 	/** What Bol is doing, a few words ("Reading package.json"). */
 	| { type: 'activity'; text: string }
 	/** Claude's reply as it streams. */
@@ -35,17 +33,15 @@ export type WindowEvent =
 	| { type: 'pcm'; pcm: ArrayBuffer }
 	/** How loud it is right now, 0 to 1, for the meters. */
 	| { type: 'level'; level: number }
-	/** Enter: send what was said. */
-	| { type: 'submit' }
-	/** Escape: stop whatever is happening and put the bar away. */
-	| { type: 'cancel' }
 	/**
-	 * The pointer came onto the bar, or left it. The bar never takes focus, so it also never takes clicks
-	 * -- except while the pointer is actually on it, which is the only time its own buttons want them.
+	 * End the capture, and say what for. `dictate` is what the Talk shortcut itself means, and the only
+	 * ending a command phrase gets a say in; the others are buttons on the bar and settle it outright.
 	 */
-	| { type: 'pointer'; isOver: boolean }
-	/** A route button: said while listening it also ends the capture, said after it settles one. */
-	| { type: 'route'; route: 'dictate' | 'ask' }
+	| { type: 'end'; how: 'dictate' | 'copy' | 'ask' }
+	/** The cross: keep nothing, but still record that it was said. */
+	| { type: 'cancel' }
+	/** How tall the bar has drawn itself, so the window can be that and no more. */
+	| { type: 'size'; height: number }
 	| { type: 'micError'; message: string }
 	| { type: 'speechDone' }
 
@@ -99,7 +95,7 @@ export type CaptureItem = {
 	at: string
 	/** Spoken into the bar, or into the held dictation key. */
 	source: 'bar' | 'dictation'
-	route: 'discard' | 'dictate' | 'ask' | 'command'
+	route: 'discard' | 'dictate' | 'copy' | 'ask' | 'command'
 	/** Why it went there, in the router's words: "the phrase "open hosts"", "a noise, not a word". */
 	reason: string
 	text: string
