@@ -110,7 +110,7 @@ let tray: Tray | null = null
 /** Shortcuts Windows would not give Bol, usually because another app got there first. */
 let refusedHotkeys: string[] = []
 /** The mouse half of the Talk shortcut; it only runs a hook while a mouse binding exists. */
-const mouseWatcher = new MouseWatcher({ onTrigger: () => void openBar() })
+const mouseWatcher = new MouseWatcher({ onTrigger: (input) => void triggered({ by: input }) })
 let brain: Brain | null = null
 /** What the Assistant pane's Engine badge says. The brain reports `ready` once it is up. */
 let brainState: 'ready' | 'restarting' = 'restarting'
@@ -525,12 +525,23 @@ function spokenText(): string {
 		.trim()
 }
 
+/**
+ * Every press of the Talk shortcut, whichever binding it came from, with what Bol was doing at the time.
+ * A press that opens the bar and a press that is never delivered look identical from the outside — the
+ * bar just sits there — and this is the line that tells them apart.
+ */
+async function triggered({ by }: { by: string }) {
+	log({ msg: `talk: ${by} pressed while ${state}` })
+	await openBar()
+}
+
 async function openBar() {
 	cancelHide()
 	if (window == null) createWindow()
 	if (state !== 'idle') {
 		// Already up: pressing again means "that is all I wanted to say".
 		if (state === 'listening') submit()
+		else log({ msg: `talk: ignored, the bar is ${state}` })
 		return
 	}
 	// Who to give the keyboard back to, asked while they still have it — so it has to be asked before the
@@ -548,7 +559,8 @@ async function openBar() {
 	heard = { final: '', interim: '' }
 	activity = new VoiceActivity()
 	const opened = ++generation
-	log({ msg: 'bar: listening' })
+	// Whether the bar actually took the focus it asked for decides where a paste can go later.
+	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
 	send({ event: { type: 'listen' } })
 
@@ -896,7 +908,7 @@ function registerHotkeys() {
 		}
 		let registered = false
 		try {
-			registered = globalShortcut.register(shortcut, () => void openBar())
+			registered = globalShortcut.register(shortcut, () => void triggered({ by: shortcut }))
 		} catch (e) {
 			log({ msg: `hotkey: ${shortcut} is not a shortcut Windows understands (${(e as Error).message})` })
 		}
