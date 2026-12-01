@@ -50,6 +50,23 @@ const BAR_SCENES: { name: string; events: HostEvent[] }[] = [
 		],
 	},
 	{
+		// A long instruction, which used to stop at three lines with the rest hidden.
+		name: 'bar-dictating',
+		events: [
+			{ type: 'listen' },
+			{ type: 'state', state: 'listening' },
+			{
+				type: 'transcript',
+				text:
+					'Take the invoices that came in this week and put them somewhere sensible, then write me a ' +
+					'short note saying what each one is for and what it costs, and flag anything that looks ' +
+					'like a duplicate of something we already paid last month, because I think at least one ' +
+					'of them has come round twice and nobody has noticed.',
+				isFinal: false,
+			},
+		],
+	},
+	{
 		name: 'bar-error',
 		events: [
 			{ type: 'state', state: 'idle' },
@@ -104,7 +121,8 @@ void app.whenReady().then(async () => {
 	// The voice bar, over a mid-tone background so it looks the way it sits over a desktop.
 	const bar = new BrowserWindow({
 		width: 760,
-		height: 300,
+		// The same ceiling the real bar has, so a picture shows what a long instruction really looks like.
+		height: 520,
 		show: false,
 		frame: false,
 		backgroundColor: '#3a3f46',

@@ -104,6 +104,13 @@ the plan and explains why the order is that way round.
 - The bar dictates by handing the keyboard back, not by refusing to take it. `control.frontWindow()` is
   read before the bar shows and `control.activate()` gives focus to that window afterwards — which Windows
   only permits while Bol is the window in front, so it must happen *before* the bar is hidden.
+- The paste goes to whatever is in front **when the capture ends**, not when it began, and only falls back
+  to the window from trigger time if Bol itself is in front (`pasteTarget`). Triggering, noticing the
+  wrong box has focus, clicking the right one and pressing the shortcut again is the expected way to use
+  it — and in that case the target already has the keyboard, so nothing is handed over: Bol is no longer
+  the foreground process and `SetForegroundWindow` would be refused anyway.
+- The Talk shortcut ends a capture as well as starting one: pressing it while the bar is listening is
+  `submit()`, the same as Enter, and it works wherever focus is because it is a global hotkey.
 - The clipboard is written before anything is pressed, every time (`deliver.ts`). A paste can fail for
   reasons Bol cannot see, and the words were spoken once. Dictation puts the old clipboard back afterwards
   because it typed into the box you were already in; the bar leaves the words on the clipboard, because it

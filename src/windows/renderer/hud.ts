@@ -145,6 +145,8 @@ window.bol.onEvent((event) => {
 		case 'transcript':
 			heard.textContent = event.text
 			heard.classList.toggle('is-interim', !event.isFinal)
+			// Follow the words being said, not the ones said a minute ago.
+			heard.scrollTop = heard.scrollHeight
 			break
 		case 'captureOnly':
 			// Dictation: the microphone runs, but the bar stays out of sight.

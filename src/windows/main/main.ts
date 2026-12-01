@@ -170,7 +170,9 @@ function hideBarSoon() {
 function createWindow() {
 	const bar = new BrowserWindow({
 		width: 760,
-		height: 300,
+		// Room for a long instruction. The bar is drawn at the bottom of this window and grows upward, so
+		// the height is a ceiling for a sentence that keeps going, not the size of anything.
+		height: 520,
 		show: false,
 		frame: false,
 		transparent: true,
@@ -204,7 +206,7 @@ function createWindow() {
 function placeWindow() {
 	if (window == null) return
 	const work = screen.getPrimaryDisplay().workArea
-	const [width = 760, height = 300] = window.getSize()
+	const [width = 760, height = 520] = window.getSize()
 	window.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 40))
 }
 
@@ -468,6 +470,21 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 
 // Listening ───────────────────────────────────────────────────────────────────
 
+/** Bol's own windows as Windows handles, so a foreground reading can tell "you moved" from "the bar". */
+function ownWindows(): number[] {
+	const handles: number[] = []
+	for (const own of [window, pill, settings]) {
+		if (own == null || own.isDestroyed()) continue
+		try {
+			const buffer = own.getNativeWindowHandle()
+			handles.push(buffer.length >= 8 ? Number(buffer.readBigUInt64LE(0)) : buffer.readUInt32LE(0))
+		} catch {
+			// A window that has gone is not one to paste into either.
+		}
+	}
+	return handles
+}
+
 /** Whatever `of` resolves to, or null if it takes longer than `ms`. The promise is left to finish alone. */
 function within<T>({ ms, of }: { ms: number; of: Promise<T> }): Promise<T | null> {
 	return Promise.race([of, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))])
@@ -621,6 +638,23 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 }
 
 /**
+ * Where the words should land, and whether the keyboard has to be handed over to get them there.
+ *
+ * The window in front *now* beats the one that was in front when the bar opened. That is the whole point
+ * of pressing the shortcut a second time: you trigger it, notice the wrong box has focus, click the right
+ * one and press again. Only when Bol itself is in front — you pressed Enter, or never left — does the
+ * window from trigger time stand.
+ *
+ * Something is already in front of Bol in the first case, which also means Bol may no longer be allowed
+ * to call SetForegroundWindow. It does not need to be: that window already has the keyboard.
+ */
+async function pasteTarget(): Promise<{ target: number | null; isAlreadyFront: boolean }> {
+	const now = await within({ ms: FRONT_WINDOW_BUDGET_MS, of: control.frontWindow() })
+	if (now != null && !ownWindows().includes(now)) return { target: now, isAlreadyFront: true }
+	return { target: wasInFront, isAlreadyFront: false }
+}
+
+/**
  * The bar's own dictation. Three steps, in this order for a reason each.
  *
  * The clipboard is written first, so the words exist somewhere other than Bol's memory before anything
@@ -633,9 +667,10 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
  */
 async function dictate({ text }: { text: string }) {
 	clipboard.writeText(text)
-	const target = wasInFront
+	const { target, isAlreadyFront } = await pasteTarget()
 	wasInFront = null
-	const isBack = target == null ? false : await control.activate({ window: target })
+	// Nothing to hand back if you are already standing there.
+	const isBack = isAlreadyFront || (target != null && (await control.activate({ window: target })))
 	hideBar()
 	if (!isBack) {
 		// Nothing to paste into: Windows refused, or the bar was opened with nothing else in front.
