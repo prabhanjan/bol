@@ -10,6 +10,7 @@ main/router.ts     where a capture goes once it is text: one pure function, one 
 main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json),
                    read and written: the Commands pane edits them rather than handing you the file
 main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
+main/task.ts       filing a capture in Tasker: its own ingest seam, the words and nothing else
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
                    -- and reads it back for the History pane
@@ -127,6 +128,19 @@ the plan and explains why the order is that way round.
 - Which buttons the bar draws is `config.actionButtons`, sent to the page with the rest of the bar's
   `config`. The page draws whatever arrives, so adding a route later is a config value and a label --
   `ACTION_READY` in hud.ts is the list of the ones that go anywhere yet.
+- **Task sends the raw transcript, deliberately.** `POST /api/work-items` is Tasker's own ingest seam
+  (Sanctum, `IngestWorkItemRequest`, deduped on `(channel, external_id)`), and the app tasker-capture
+  already speaks it the same way. Tasker owns the prompt that decides what a note *means* and whether
+  it is one task or three, and it runs that on ingest. A shaping pass in Bol would be the same job
+  done twice, with the second model working from the first one's guess instead of from what was said.
+  So `task.ts` only decides the title (first sentence, cut at a word, never mid-word, because Tasker
+  shows it) and keeps the whole transcript in `raw` even when the snippet is cut at 5,000.
+- The Tasker token is in `windows.json` like every other setting. It is never logged, never echoed into
+  an error, and goes nowhere but the Authorization header -- which is also why the endpoint is one you
+  set by hand rather than one that can arrive from anywhere.
+- Herd's `.test` certificate is trusted by both Chromium's `fetch` and `node:https` inside Electron
+  here (measured: both reach `https://tasker.test` and get a 401 rather than a TLS error), so nothing
+  has to be relaxed to talk to a local site.
 - **Settings can write commands.json, so it is checked against the same schema reading uses**
   (`upsertCommand`, `removeCommand`). A pane that could write a file the reader then refuses would
   take every other command down with it, so the writer parses the draft with `Command`, refuses a

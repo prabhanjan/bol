@@ -37,7 +37,7 @@ let hotkey = ''
 
 const ACTION_LABELS: Record<string, string> = { task: 'Task', memory: 'Memory', ask: 'Ask Claude' }
 /** The ones that go anywhere yet. The rest are drawn and disabled: the bar keeps its shape. */
-const ACTION_READY = new Set(['ask'])
+const ACTION_READY = new Set(['ask', 'task'])
 
 function drawActions({ names }: { names: string[] }) {
 	actions.textContent = ''
@@ -47,8 +47,8 @@ function drawActions({ names }: { names: string[] }) {
 		const button = document.createElement('button')
 		button.type = 'button'
 		button.textContent = label
-		if (ACTION_READY.has(name)) {
-			button.addEventListener('click', () => send({ event: { type: 'end', how: 'ask' } }))
+		if (name === 'ask' || name === 'task') {
+			button.addEventListener('click', () => send({ event: { type: 'end', how: name } }))
 		} else {
 			button.disabled = true
 			button.title = 'Waiting on settings of its own'

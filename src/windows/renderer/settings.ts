@@ -180,6 +180,7 @@ function drawDictations({ records }: { records: DictationRecord[] }) {
 const ROUTE_NAMES: Record<CaptureItem['route'], string> = {
 	dictate: 'Dictation',
 	copy: 'Copied',
+	task: 'Task',
 	ask: 'Claude',
 	command: 'Command',
 	discard: 'Dropped',
@@ -876,7 +877,7 @@ window.bolSettings.onEvent((event) => {
 				$<HTMLInputElement>(`action-${name}`).checked = event.config.actionButtons.includes(name)
 			}
 			$<HTMLInputElement>('task-endpoint').value = event.config.taskEndpoint ?? ''
-			$<HTMLTextAreaElement>('task-instruction').value = event.config.taskInstruction
+			$<HTMLInputElement>('task-token').value = event.config.taskToken ?? ''
 			$<HTMLTextAreaElement>('memory-instruction').value = event.config.memoryInstruction
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
@@ -1339,9 +1340,10 @@ $<HTMLInputElement>('task-endpoint').addEventListener('change', (e) => {
 	const written = (e.target as HTMLInputElement).value.trim()
 	save({ change: { taskEndpoint: written === '' ? null : written } })
 })
-$<HTMLTextAreaElement>('task-instruction').addEventListener('change', (e) =>
-	save({ change: { taskInstruction: (e.target as HTMLTextAreaElement).value } }),
-)
+$<HTMLInputElement>('task-token').addEventListener('change', (e) => {
+	const written = (e.target as HTMLInputElement).value.trim()
+	save({ change: { taskToken: written === '' ? null : written } })
+})
 $<HTMLTextAreaElement>('memory-instruction').addEventListener('change', (e) =>
 	save({ change: { memoryInstruction: (e.target as HTMLTextAreaElement).value } }),
 )

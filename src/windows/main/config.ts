@@ -7,14 +7,7 @@ import { log } from './log'
 import { CONFIG_FILE } from './paths'
 import type { Gates } from './router'
 
-/**
- * How Claude is told to shape a spoken task before it is sent anywhere, and something worth
- * remembering before it is written down. Both are editable: they are instructions, not code.
- */
-const TASK_INSTRUCTION =
-	'Turn what was said into one task: a short imperative title on the first line, then any detail as ' +
-	'plain sentences. Keep the words that were used. Add nothing that was not said. Reply with the task ' +
-	'and nothing else.'
+/** How Claude is told to shape something worth remembering before it is written down. */
 const MEMORY_INSTRUCTION =
 	'Turn what was said into one thing worth remembering: a short name, a one-line description, then the ' +
 	'fact itself. Convert relative dates to absolute ones. Add nothing that was not said.'
@@ -31,9 +24,13 @@ export const Config = z.object({
 	 * and sends it there instead of dictating it. An empty list leaves the bar with only ✓ and ✕.
 	 */
 	actionButtons: z.array(z.enum(['task', 'memory', 'ask'])).default(['task', 'memory', 'ask']),
-	/** Where a task is posted once Claude has put it in shape. Null until there is one to post to. */
-	taskEndpoint: z.string().nullable().default(null),
-	taskInstruction: z.string().default(TASK_INSTRUCTION),
+	/**
+	 * Where a task is posted, and the token that gets it in. Tasker's ingest seam is Sanctum-protected,
+	 * so the token is a personal access token you make there and paste here; it is never logged and goes
+	 * nowhere but the Authorization header.
+	 */
+	taskEndpoint: z.string().nullable().default('https://tasker.test/api/work-items'),
+	taskToken: z.string().nullable().default(null),
 	memoryInstruction: z.string().default(MEMORY_INSTRUCTION),
 	/** Never below medium, as on the Mac. */
 	effort: z.enum(['medium', 'high', 'xhigh', 'max']).default('medium'),

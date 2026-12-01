@@ -9,7 +9,7 @@
 // order is the design: docs/voice-routing.md explains why it is this way round.
 
 /** Where a capture can end up. The rest of docs/voice-routing.md's routes arrive with their phases. */
-export type RouteName = 'discard' | 'dictate' | 'copy' | 'ask' | 'command'
+export type RouteName = 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'command'
 
 /** As much of a command as the router needs to know: what it is called and what you say to reach it. */
 export type CommandPhrases = { name: string; say: string[] }

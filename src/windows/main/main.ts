@@ -76,6 +76,7 @@ import {
 } from './paths'
 import { planUsage } from './plan-usage'
 import { readPrompts, writePrompt } from './prompts'
+import { captureId, sendTask } from './task'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 
 /** How long the bar stays up after Bol has finished answering. */
@@ -123,7 +124,7 @@ type State = 'idle' | 'listening' | 'thinking' | 'speaking'
  * What a capture is being ended for. `dictate` is the Talk shortcut itself and the only one a command
  * phrase gets a say in, because it is the default rather than a choice; the others are buttons.
  */
-type Ending = 'dictate' | 'copy' | 'ask'
+type Ending = 'dictate' | 'copy' | 'ask' | 'task'
 
 let config: Config = readConfig()
 let window: BrowserWindow | null = null
@@ -716,6 +717,17 @@ function finishListening() {
 function act({ decision, commands }: { decision: Decision; commands: Command[] }) {
 	if (decision.route === 'dictate') {
 		void dictate({ text: decision.text })
+		return
+	}
+	if (decision.route === 'task') {
+		// The clipboard first, as everywhere else: a capture exists once, and the network is not a floor.
+		clipboard.writeText(decision.text)
+		send({ event: { type: 'activity', text: 'Filing it in Tasker\u2026' } })
+		void sendTask({ text: decision.text, id: captureId(), config }).then(({ isError, message }) => {
+			if (isError) send({ event: { type: 'error', message } })
+			else send({ event: { type: 'activity', text: message } })
+			hideBarSoon()
+		})
 		return
 	}
 	if (decision.route === 'copy') {

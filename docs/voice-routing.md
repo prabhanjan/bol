@@ -483,6 +483,21 @@ Each one is shippable on its own.
    Still open before Task can be built: what the endpoint expects. The instruction can be written
    without knowing, the POST cannot.
 
+2.9. **Task files into Tasker.** ✅ This answers the question the spec had open — *where the task
+   endpoint is and what it expects* — and the answer was already written down: `POST /api/work-items`,
+   the Sanctum-protected ingest seam that tasker-capture has been speaking all along, validated by
+   `IngestWorkItemRequest` and deduped on `(channel, external_id)`.
+
+   The shaping pass this document planned is *not* there, on purpose. Tasker owns the prompt that
+   decides what a note means and whether it is one task or several, and runs it on ingest;
+   tasker-capture says the same thing in its own source and sends the raw transcript for that reason.
+   Putting a second model in front of it would have the second one working from the first one's guess
+   rather than from what was actually said. So Bol sends the words, an id of its own, and where they
+   came from — and `taskInstruction`, added one commit earlier, is gone again.
+
+   Herd's `.test` certificate needed nothing relaxed: measured from Electron, both Chromium's `fetch`
+   and `node:https` reach `https://tasker.test` and come back 401 rather than failing the handshake.
+
 3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
    without the bar needing focus. Together with the task endpoint and the memory formatter behind them,
    which is what would make the choice worth more than two buttons.

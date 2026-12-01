@@ -45,7 +45,7 @@ export type WindowEvent =
 	 * End the capture, and say what for. `dictate` is what the Talk shortcut itself means, and the only
 	 * ending a command phrase gets a say in; the others are buttons on the bar and settle it outright.
 	 */
-	| { type: 'end'; how: 'dictate' | 'copy' | 'ask' }
+	| { type: 'end'; how: 'dictate' | 'copy' | 'ask' | 'task' }
 	/** The cross: keep nothing, but still record that it was said. */
 	| { type: 'cancel' }
 	/** How tall the bar has drawn itself, so the window can be that and no more. */
@@ -113,7 +113,7 @@ export type CaptureItem = {
 	at: string
 	/** Spoken into the bar, or into the held dictation key. */
 	source: 'bar' | 'dictation'
-	route: 'discard' | 'dictate' | 'copy' | 'ask' | 'command'
+	route: 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'command'
 	/** Why it went there, in the router's words: "the phrase "open hosts"", "a noise, not a word". */
 	reason: string
 	text: string

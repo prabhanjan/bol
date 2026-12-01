@@ -71,7 +71,7 @@ async function lines(): Promise<string[]> {
 	}
 }
 
-const ROUTES: RouteName[] = ['discard', 'dictate', 'copy', 'ask', 'command']
+const ROUTES: RouteName[] = ['discard', 'dictate', 'copy', 'ask', 'task', 'command']
 
 /** Newest first, and only the fields History shows: the measurements stay in the file for setting gates. */
 export async function readCaptures(): Promise<CaptureLine[]> {

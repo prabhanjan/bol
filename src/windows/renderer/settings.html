@@ -722,6 +722,11 @@
 				background: color-mix(in srgb, var(--good) 10%, transparent);
 			}
 
+			.tag.task {
+				color: var(--accent);
+				background: color-mix(in srgb, var(--accent) 10%, transparent);
+			}
+
 			.tag.ask {
 				color: var(--accent);
 				background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1701,8 +1706,8 @@
 						<div class="note">
 							These sit along the bottom of the voice bar. Pressing one ends the capture and sends it
 							there instead of dictating it — so it never needs a second shortcut, and a button beats a
-							command phrase in the words. Only Ask Claude goes anywhere yet; Task and Memory are drawn
-							and disabled until the two cards below are wired to something.
+							command phrase in the words. Task and Ask Claude work; Memory is drawn and disabled until
+							the card below it is wired to something.
 						</div>
 					</div>
 
@@ -1718,11 +1723,22 @@
 									<input type="text" id="task-endpoint" placeholder="https://…" />
 								</div>
 							</div>
-							<div class="editor"><textarea id="task-instruction" spellcheck="false"></textarea></div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-lock" /></svg>
+									<div><b>Token</b><span>A personal access token from Tasker</span></div>
+								</div>
+								<div class="control">
+									<input type="password" id="task-token" placeholder="paste it here" />
+								</div>
+							</div>
 						</div>
 						<div class="note">
-							What Claude is told to do with the words before they are sent. Nothing is posted yet: the
-							endpoint still has to be given a shape to post in, which is the next piece of work.
+							The capture goes to Tasker as one work item, deduped on its own id so a resend cannot
+							double-file. Bol sends the words and where they came from and nothing else — what the
+							note means, and whether it is one task or three, is Tasker’s own prompt to run on
+							ingest. The token is kept in <code>~\.bol\windows.json</code>, never logged, and goes
+							nowhere but the Authorization header.
 						</div>
 					</div>
 
@@ -1757,6 +1773,7 @@
 						<button data-filter="dictate" aria-pressed="false">Dictation</button>
 						<button data-filter="copy" aria-pressed="false">Copied</button>
 						<button data-filter="ask" aria-pressed="false">Claude</button>
+						<button data-filter="task" aria-pressed="false">Task</button>
 						<button data-filter="command" aria-pressed="false">Commands</button>
 						<button data-filter="discard" aria-pressed="false">Dropped</button>
 					</div>
