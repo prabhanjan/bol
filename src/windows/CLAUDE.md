@@ -111,6 +111,14 @@ the plan and explains why the order is that way round.
   the foreground process and `SetForegroundWindow` would be refused anyway.
 - The Talk shortcut ends a capture as well as starting one: pressing it while the bar is listening is
   `submit()`, the same as Enter, and it works wherever focus is because it is a global hotkey.
+- **The control helper's first request costs seconds, not milliseconds** — a PowerShell start and a C#
+  compile — so a trigger in the first few seconds after launch used to find no window to paste into and
+  leave the words on the clipboard with no explanation. `readFront` waits longer while the helper has
+  never answered (`COLD_WINDOW_BUDGET_MS`) and drops to a short budget once it has. `warmControl` pays
+  that cost at launch so it normally never happens.
+- A dictation logs where it aimed and, when they differ, where the keyboard actually was a moment later
+  (`paste target:` / `paste landing:`). A paste that goes nowhere looks identical to one that works from
+  inside Bol, so these two lines are the only way to tell them apart afterwards.
 - The clipboard is written before anything is pressed, every time (`deliver.ts`). A paste can fail for
   reasons Bol cannot see, and the words were spoken once. Dictation puts the old clipboard back afterwards
   because it typed into the box you were already in; the bar leaves the words on the clipboard, because it

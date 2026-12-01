@@ -31,7 +31,7 @@ import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type 
 import { deliverText } from './deliver'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
-import { Control, type ControlAction } from './control'
+import { Control, type ControlAction, type Front } from './control'
 import { Dictation } from './dictation'
 import { checkHealth, type HealthItem } from './health'
 import {
@@ -86,10 +86,19 @@ const TYPED_ROUTE: RouteName = 'ask'
 /** Let the bar's window finish going away before Ctrl+V, or the paste arrives before the focus does. */
 const FOCUS_SETTLE_MS = 120
 /**
- * The longest the bar will wait to find out what it is taking the keyboard from. Past this it opens
- * anyway: being slow to appear is worse than dictation falling back to the clipboard this once.
+ * The longest the bar will wait to find out what it is taking the keyboard from, once the helper has
+ * answered at least once. Past this it opens anyway: being slow to appear is worse than dictation falling
+ * back to the clipboard this once.
  */
 const FRONT_WINDOW_BUDGET_MS = 400
+/**
+ * And the longest it will wait before the helper has ever answered. The first request pays for a
+ * PowerShell start and a C# compile, which takes seconds, not milliseconds — and a trigger that lands in
+ * those first few seconds is exactly when this was going wrong: 400 ms was not enough, so Bol had no
+ * window to paste into and quietly left the words on the clipboard. Waiting is the lesser fault, and it
+ * only ever happens once, because `warmControl` is already paying this at launch.
+ */
+const COLD_WINDOW_BUDGET_MS = 4_000
 
 type State = 'idle' | 'listening' | 'thinking' | 'speaking'
 
@@ -132,7 +141,7 @@ let activity: VoiceActivity | null = null
  * The window that had the keyboard when the bar opened, so dictation has somewhere to paste. Read before
  * the bar shows, because once it is up the window with the keyboard is the bar.
  */
-let wasInFront: number | null = null
+let wasInFront: Front | null = null
 /** Rises with every request, so the brain can tell which one an answer belongs to. */
 let seq = 0
 /** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
@@ -495,7 +504,18 @@ function within<T>({ ms, of }: { ms: number; of: Promise<T> }): Promise<T | null
  * C# compile, and the first thing to want one is the bar, which has to open now and not in a second.
  */
 function warmControl() {
-	void control.frontWindow().catch(() => {})
+	void readFront({ ms: COLD_WINDOW_BUDGET_MS }).catch(() => {})
+}
+
+/** True once the helper has answered anything, which is when a short budget becomes reasonable. */
+let isControlWarm = false
+
+/** The window in front, within a budget that depends on whether the helper has ever spoken. */
+async function readFront({ ms }: { ms?: number } = {}): Promise<Front | null> {
+	const budget = ms ?? (isControlWarm ? FRONT_WINDOW_BUDGET_MS : COLD_WINDOW_BUDGET_MS)
+	const front = await within({ ms: budget, of: control.frontWindow() })
+	if (front != null) isControlWarm = true
+	return front
 }
 
 function spokenText(): string {
@@ -516,7 +536,7 @@ async function openBar() {
 	// Who to give the keyboard back to, asked while they still have it — so it has to be asked before the
 	// bar shows, and the bar must not wait around for the answer. A cold helper is a PowerShell start and a
 	// C# compile; `warmControl` pays that at launch, and this is the backstop if it has not finished.
-	wasInFront = await within({ ms: FRONT_WINDOW_BUDGET_MS, of: control.frontWindow() })
+	wasInFront = await readFront()
 	placeWindow()
 	window?.show()
 	window?.focus()
@@ -648,10 +668,17 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
  * Something is already in front of Bol in the first case, which also means Bol may no longer be allowed
  * to call SetForegroundWindow. It does not need to be: that window already has the keyboard.
  */
-async function pasteTarget(): Promise<{ target: number | null; isAlreadyFront: boolean }> {
-	const now = await within({ ms: FRONT_WINDOW_BUDGET_MS, of: control.frontWindow() })
-	if (now != null && !ownWindows().includes(now)) return { target: now, isAlreadyFront: true }
+async function pasteTarget(): Promise<{ target: Front | null; isAlreadyFront: boolean }> {
+	const now = await readFront()
+	if (now != null && !ownWindows().includes(now.window)) return { target: now, isAlreadyFront: true }
 	return { target: wasInFront, isAlreadyFront: false }
+}
+
+/** How a window reads in the log: a handle alone tells nobody anything. */
+function describeWindow({ front }: { front: Front | null }): string {
+	if (front == null) return 'nothing'
+	const name = front.title === '' ? front.process : `${front.process} “${front.title}”`
+	return `${name} (${front.window})`
 }
 
 /**
@@ -670,7 +697,12 @@ async function dictate({ text }: { text: string }) {
 	const { target, isAlreadyFront } = await pasteTarget()
 	wasInFront = null
 	// Nothing to hand back if you are already standing there.
-	const isBack = isAlreadyFront || (target != null && (await control.activate({ window: target })))
+	const isBack = isAlreadyFront || (target != null && (await control.activate({ window: target.window })))
+	log({
+		msg: `paste target: ${describeWindow({ front: target })}, ${
+			isAlreadyFront ? 'already in front' : `handed back: ${isBack}`
+		}`,
+	})
 	hideBar()
 	if (!isBack) {
 		// Nothing to paste into: Windows refused, or the bar was opened with nothing else in front.
@@ -679,6 +711,12 @@ async function dictate({ text }: { text: string }) {
 	}
 	try {
 		await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
+		// Where the keystroke is actually about to go. The handle Bol aimed at and the window holding the
+		// keyboard a moment later are not always the same thing, and only this says which.
+		const landing = await readFront()
+		if (landing == null || landing.window !== target?.window) {
+			log({ msg: `paste landing: ${describeWindow({ front: landing })}, not the target` })
+		}
 		await deliverText({ text, control, delivery: config.dictationDelivery, keepsClipboard: true })
 		log({ msg: `dictated: ${text}` })
 	} catch (e) {

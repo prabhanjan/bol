@@ -44,6 +44,9 @@ export type ControlResult = { text: string; isError: boolean; images: string[] }
 
 type Display = { name: string; left: number; top: number; width: number; height: number; primary: boolean }
 
+/** The window holding the keyboard: its handle, and enough about it to name in the log. */
+export type Front = { window: number; title: string; process: string }
+
 /** How the pixels of the latest screenshot line up with the screen. */
 type Mapping = { display: Display; scale: number }
 
@@ -130,11 +133,19 @@ export class Control {
 	/**
 	 * Which window has the keyboard right now, as a handle to give back to `activate` later. Read before
 	 * Bol shows a window of its own, because by the time Bol is in front the answer is Bol.
+	 *
+	 * The title and process come too, only so that a paste that went nowhere can be read back out of the
+	 * log afterwards. A handle on its own says nothing to anybody.
 	 */
-	async frontWindow(): Promise<number | null> {
+	async frontWindow(): Promise<Front | null> {
 		const front = await this.ask({ request: { name: 'foreground' } })
 		const handle = Number(front['window'] ?? 0)
-		return Number.isFinite(handle) && handle !== 0 ? handle : null
+		if (!Number.isFinite(handle) || handle === 0) return null
+		return {
+			window: handle,
+			title: String(front['title'] ?? ''),
+			process: String(front['process'] ?? ''),
+		}
 	}
 
 	/**
