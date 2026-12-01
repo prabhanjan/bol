@@ -147,6 +147,50 @@ export function readCommands(): Commands {
 	return { list: result.data, error: null }
 }
 
+/**
+ * Writes the list back, having checked it exactly the way reading checks it. Settings can therefore
+ * never write a command that Bol would then refuse to read -- the schema is the one in this file.
+ */
+function saveList({ list }: { list: Command[] }): string | null {
+	const seen = new Set<string>()
+	for (const command of list) {
+		if (seen.has(command.name)) return `There is already a command called ${command.name}.`
+		seen.add(command.name)
+	}
+	try {
+		writeFileSync(COMMANDS_FILE, JSON.stringify(list, null, '\t') + '\n')
+	} catch (e) {
+		return `commands.json could not be written (${e})`
+	}
+	log({ msg: `commands: saved ${list.length}` })
+	return null
+}
+
+/** Add a command, or replace the one called `was`. Returns what went wrong, or null. */
+export function upsertCommand({ was, draft }: { was: string | null; draft: unknown }): string | null {
+	const parsed = Command.safeParse(draft)
+	if (!parsed.success) {
+		const first = parsed.error.issues[0]
+		const where = first?.path.join('.') ?? ''
+		return `${first?.message ?? 'That command is not valid'}${where === '' ? '' : ` (${where})`}`
+	}
+	const current = readCommands()
+	if (current.error != null) return current.error
+	const at = was == null ? -1 : current.list.findIndex((one) => one.name === was)
+	const list =
+		at === -1
+			? [...current.list, parsed.data]
+			: current.list.map((one, index) => (index === at ? parsed.data : one))
+	return saveList({ list })
+}
+
+/** Forget one by name. A command that is not there is not an error: the end state is the same. */
+export function removeCommand({ name }: { name: string }): string | null {
+	const current = readCommands()
+	if (current.error != null) return current.error
+	return saveList({ list: current.list.filter((one) => one.name !== name) })
+}
+
 /** A PowerShell single-quoted literal, so what was said cannot become part of the command. */
 function quoted({ text }: { text: string }): string {
 	return `'${text.replaceAll("'", "''")}'`

@@ -5,6 +5,7 @@
 import type { Config } from '../main/config'
 import type {
 	CaptureItem,
+	CommandDraft,
 	CommandItem,
 	DictationRecord,
 	McpServerStatus,
@@ -30,6 +31,8 @@ const $ = <T extends HTMLElement>(id: string) => document.querySelector<T>(`#${i
 /** How often the "Updated 2m ago" line is rewritten, and how often usage is fetched again. */
 const CLOCK_MS = 30_000
 const USAGE_REFRESH_MS = 60_000
+/** The buttons the bar can draw, in the order it draws them. Settings only chooses which. */
+const ACTION_BUTTONS = ['task', 'memory', 'ask'] as const
 
 let current: Config | null = null
 /** True while the host's values are being written into the controls, so that does not look like an edit. */
@@ -580,30 +583,217 @@ const SKILLS_SHOWN = 6
 // Spoken commands ─────────────────────────────────────────────────────────────
 
 let commands: { items: CommandItem[]; error: string | null } = { items: [], error: null }
+/** The command being edited, and the name it had when editing started; null `was` means a new one. */
+let editing: { was: string | null; draft: CommandDraft } | null = null
+/** Waiting to hear whether the last save took. A save that did not leaves the form up as it was. */
+let isSavingCommand = false
+/** One click away from deleting a command, so the second click is a deliberate one. */
+let armedCommand: string | null = null
+
+function blankCommand(): CommandDraft {
+	return { name: '', say: [], needsConfirmation: false, action: { kind: 'open', target: '' } }
+}
+
+/** A labelled control in the command form. */
+function field({ label, control }: { label: string; control: HTMLElement }): HTMLElement {
+	const wrap = element({ tag: 'label', className: 'field' })
+	wrap.append(element({ tag: 'span', text: label }), control)
+	return wrap
+}
+
+function textBox({
+	value,
+	placeholder,
+	onInput,
+}: {
+	value: string
+	placeholder: string
+	onInput: (text: string) => void
+}): HTMLInputElement {
+	const input = element({ tag: 'input' })
+	input.type = 'text'
+	input.value = value
+	input.placeholder = placeholder
+	input.addEventListener('input', () => onInput(input.value))
+	return input
+}
+
+/**
+ * The form stands in for the row it is editing, and reads and writes `editing.draft` directly -- so a
+ * redraw (changing the kind, a save that was refused) never loses what has been typed into it.
+ */
+function commandForm({ state }: { state: { was: string | null; draft: CommandDraft } }): HTMLElement {
+	const draft = state.draft
+	const form = element({ tag: 'div', className: 'editor' })
+	form.append(
+		field({
+			label: 'Name',
+			control: textBox({
+				value: draft.name,
+				placeholder: 'open-hosts',
+				onInput: (written) => {
+					draft.name = written
+				},
+			}),
+		}),
+	)
+
+	const phrases = element({ tag: 'textarea' })
+	phrases.spellcheck = false
+	phrases.value = draft.say.join('\n')
+	phrases.addEventListener('input', () => {
+		draft.say = phrases.value
+			.split('\n')
+			.map((line) => line.trim())
+			.filter((line) => line !== '')
+	})
+	form.append(field({ label: 'What you say \u2014 one phrase per line', control: phrases }))
+
+	const kind = element({ tag: 'select' })
+	for (const [value, label] of [
+		['open', 'Open a file, folder, app or URL'],
+		['run', 'Run a PowerShell command line'],
+	] as const) {
+		const option = element({ tag: 'option', text: label })
+		option.value = value
+		kind.append(option)
+	}
+	kind.value = draft.action.kind
+	kind.addEventListener('change', () => {
+		draft.action = kind.value === 'run' ? { kind: 'run', command: '', cwd: null } : { kind: 'open', target: '' }
+		drawCommands()
+	})
+	form.append(field({ label: 'What it does', control: kind }))
+
+	if (draft.action.kind === 'open') {
+		const action = draft.action
+		form.append(
+			field({
+				label: 'What to open',
+				control: textBox({
+					value: action.target,
+					placeholder: 'C:\\Windows\\System32\\drivers\\etc\\hosts',
+					onInput: (written) => {
+						action.target = written
+					},
+				}),
+			}),
+		)
+	} else {
+		const action = draft.action
+		form.append(
+			field({
+				label: 'Command line',
+				control: textBox({
+					value: action.command,
+					placeholder: 'bol-task.ps1 {{rest}}',
+					onInput: (written) => {
+						action.command = written
+					},
+				}),
+			}),
+		)
+		form.append(
+			field({
+				label: 'Run it in',
+				control: textBox({
+					value: action.cwd ?? '',
+					placeholder: 'your home folder',
+					onInput: (written) => {
+						action.cwd = written.trim() === '' ? null : written
+					},
+				}),
+			}),
+		)
+	}
+
+	const asks = element({ tag: 'input' })
+	asks.type = 'checkbox'
+	asks.checked = draft.needsConfirmation
+	asks.addEventListener('change', () => {
+		draft.needsConfirmation = asks.checked
+	})
+	const asksField = element({ tag: 'label', className: 'field inline' })
+	asksField.append(asks, element({ tag: 'span', text: 'Ask before it runs' }))
+	form.append(asksField)
+
+	const buttons = element({ tag: 'div', className: 'form-actions' })
+	const keep = element({ tag: 'button', className: 'btn', text: 'Save' })
+	keep.addEventListener('click', () => {
+		isSavingCommand = true
+		send({ input: { type: 'saveCommand', was: state.was, command: draft } })
+	})
+	const drop = element({ tag: 'button', className: 'btn', text: 'Cancel' })
+	drop.addEventListener('click', () => {
+		editing = null
+		commands = { ...commands, error: null }
+		drawCommands()
+	})
+	buttons.append(keep, drop)
+	form.append(buttons)
+	return form
+}
+
+function commandRow({ command }: { command: CommandItem }): HTMLElement {
+	const item = element({ tag: 'div', className: 'item' })
+	const body = element({ tag: 'div', className: 'body' })
+	body.append(element({ tag: 'b', text: command.name }))
+	body.append(element({ tag: 'span', text: command.does }))
+	// The phrases are the whole point of the row: they are what you have to remember to say.
+	const phrases = element({ tag: 'div', className: 'phrases' })
+	for (const said of command.say) phrases.append(element({ tag: 'kbd', text: said }))
+	if (command.needsConfirmation) phrases.append(element({ tag: 'span', text: 'asks first' }))
+	body.append(phrases)
+	const controls = element({ tag: 'div', className: 'controls' })
+	const change = element({ tag: 'button', className: 'icon' })
+	change.title = 'Change this command'
+	change.append(icon({ name: 'note' }))
+	change.addEventListener('click', () => {
+		armedCommand = null
+		editing = {
+			was: command.name,
+			draft: {
+				name: command.name,
+				say: [...command.say],
+				needsConfirmation: command.needsConfirmation,
+				action: { ...command.action },
+			},
+		}
+		drawCommands()
+	})
+	const isArmed = armedCommand === command.name
+	const remove = element({ tag: 'button', className: 'icon' })
+	remove.title = isArmed ? 'Click again to delete it' : 'Delete this command'
+	remove.classList.toggle('armed', isArmed)
+	remove.append(icon({ name: 'trash' }))
+	remove.addEventListener('click', () => {
+		if (!isArmed) {
+			armedCommand = command.name
+			drawCommands()
+			return
+		}
+		armedCommand = null
+		send({ input: { type: 'removeCommand', name: command.name } })
+	})
+	controls.append(change, remove)
+	item.append(icon({ name: 'terminal' }), body, controls)
+	return item
+}
 
 function drawCommands() {
 	const card = $('commands')
 	card.textContent = ''
+	// Shown above the list rather than instead of it: the form holding what you typed is still there.
 	if (commands.error != null) {
 		card.append(element({ tag: 'div', className: 'warning', text: commands.error }))
-		return
 	}
-	if (commands.items.length === 0) {
-		card.append(emptyNote({ text: 'No commands yet. Open the file to add one.' }))
-		return
-	}
+	if (editing != null && editing.was == null) card.append(commandForm({ state: editing }))
 	for (const command of commands.items) {
-		const item = element({ tag: 'div', className: 'item' })
-		const body = element({ tag: 'div', className: 'body' })
-		body.append(element({ tag: 'b', text: command.name }))
-		body.append(element({ tag: 'span', text: command.does }))
-		// The phrases are the whole point of the row: they are what you have to remember to say.
-		const phrases = element({ tag: 'div', className: 'phrases' })
-		for (const said of command.say) phrases.append(element({ tag: 'kbd', text: said }))
-		if (command.needsConfirmation) phrases.append(element({ tag: 'span', text: 'asks first' }))
-		body.append(phrases)
-		item.append(icon({ name: 'terminal' }), body)
-		card.append(item)
+		if (editing != null && editing.was === command.name) card.append(commandForm({ state: editing }))
+		else card.append(commandRow({ command }))
+	}
+	if (commands.items.length === 0 && editing == null) {
+		card.append(emptyNote({ text: 'No commands yet. Add one, then say it.' }))
 	}
 }
 
@@ -682,6 +872,12 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('login').checked = event.isLaunchAtLogin
 			home = event.home
 			$('workspace-path').textContent = shortPath({ path: event.config.workspaceDir ?? event.workspaceDefault })
+			for (const name of ACTION_BUTTONS) {
+				$<HTMLInputElement>(`action-${name}`).checked = event.config.actionButtons.includes(name)
+			}
+			$<HTMLInputElement>('task-endpoint').value = event.config.taskEndpoint ?? ''
+			$<HTMLTextAreaElement>('task-instruction').value = event.config.taskInstruction
+			$<HTMLTextAreaElement>('memory-instruction').value = event.config.memoryInstruction
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
 			for (const id of ['dictation-key', 'dictation-key-2']) {
@@ -755,6 +951,11 @@ window.bolSettings.onEvent((event) => {
 			break
 		case 'commands':
 			commands = { items: event.items, error: event.error }
+			// A save that took closes the form; one that did not leaves it up, with what you typed in it.
+			if (isSavingCommand) {
+				isSavingCommand = false
+				if (event.error == null) editing = null
+			}
 			drawCommands()
 			break
 		case 'health':
@@ -1124,6 +1325,26 @@ $<HTMLButtonElement>('prompt-apply').addEventListener('click', () =>
 )
 
 $<HTMLButtonElement>('refresh-commands').addEventListener('click', () => send({ input: { type: 'commands' } }))
+$<HTMLButtonElement>('add-command').addEventListener('click', () => {
+	armedCommand = null
+	editing = { was: null, draft: blankCommand() }
+	drawCommands()
+})
+for (const name of ACTION_BUTTONS) {
+	$<HTMLInputElement>(`action-${name}`).addEventListener('change', () =>
+		save({ change: { actionButtons: ACTION_BUTTONS.filter((one) => $<HTMLInputElement>(`action-${one}`).checked) } }),
+	)
+}
+$<HTMLInputElement>('task-endpoint').addEventListener('change', (e) => {
+	const written = (e.target as HTMLInputElement).value.trim()
+	save({ change: { taskEndpoint: written === '' ? null : written } })
+})
+$<HTMLTextAreaElement>('task-instruction').addEventListener('change', (e) =>
+	save({ change: { taskInstruction: (e.target as HTMLTextAreaElement).value } }),
+)
+$<HTMLTextAreaElement>('memory-instruction').addEventListener('change', (e) =>
+	save({ change: { memoryInstruction: (e.target as HTMLTextAreaElement).value } }),
+)
 $<HTMLButtonElement>('open-commands-file').addEventListener('click', () =>
 	send({ input: { type: 'open', what: 'commands' } }),
 )

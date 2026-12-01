@@ -7,6 +7,18 @@ import { log } from './log'
 import { CONFIG_FILE } from './paths'
 import type { Gates } from './router'
 
+/**
+ * How Claude is told to shape a spoken task before it is sent anywhere, and something worth
+ * remembering before it is written down. Both are editable: they are instructions, not code.
+ */
+const TASK_INSTRUCTION =
+	'Turn what was said into one task: a short imperative title on the first line, then any detail as ' +
+	'plain sentences. Keep the words that were used. Add nothing that was not said. Reply with the task ' +
+	'and nothing else.'
+const MEMORY_INSTRUCTION =
+	'Turn what was said into one thing worth remembering: a short name, a one-line description, then the ' +
+	'fact itself. Convert relative dates to absolute ones. Add nothing that was not said.'
+
 export const Config = z.object({
 	/**
 	 * Everything that opens the voice bar, the way Typeless lets you bind several. Each one is either an
@@ -14,6 +26,15 @@ export const Config = z.object({
 	 * `Mouse+<control>` for a mouse control Electron's global shortcuts cannot reach (see MOUSE_INPUTS).
 	 */
 	hotkeys: z.array(z.string().min(1)).default(['Control+Alt+J']),
+	/**
+	 * The buttons along the bottom of the bar, in the order they are drawn. Pressing one ends the capture
+	 * and sends it there instead of dictating it. An empty list leaves the bar with only ✓ and ✕.
+	 */
+	actionButtons: z.array(z.enum(['task', 'memory', 'ask'])).default(['task', 'memory', 'ask']),
+	/** Where a task is posted once Claude has put it in shape. Null until there is one to post to. */
+	taskEndpoint: z.string().nullable().default(null),
+	taskInstruction: z.string().default(TASK_INSTRUCTION),
+	memoryInstruction: z.string().default(MEMORY_INSTRUCTION),
 	/** Never below medium, as on the Mac. */
 	effort: z.enum(['medium', 'high', 'xhigh', 'max']).default('medium'),
 	/** The model the brain runs. The Mac offers the same two. */

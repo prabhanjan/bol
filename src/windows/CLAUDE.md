@@ -7,7 +7,8 @@ main/              the main process: brain-bridge, claude-auth, stt-claude, conf
 main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
 main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
-main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json)
+main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json),
+                   read and written: the Commands pane edits them rather than handing you the file
 main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
@@ -21,7 +22,7 @@ main/health.ts    Claude Code, the login, the speech endpoint and plan usage, ch
 main/prompts.ts   the instructions appended to Claude Code's prompt (the brain owns both files)
 main/mcp-config.ts the user's own MCP servers in ~/.bol/mcp.json: list, enable, add, remove
 renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
-renderer/settings  a sidebar of eight panes over the Mac's cards and rows (src/swift/settings/)
+renderer/settings  a sidebar of ten panes over the Mac's cards and rows (src/swift/settings/)
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -87,7 +88,7 @@ know when touching it:
 - A tilt wheel is not a button. Windows sends it as WM_MOUSEHWHEEL, a delta with no down or up, so it can
   open the bar but could never be the dictation hold key; the thumb buttons and the wheel click are real
   virtual keys and could be, if that is ever wanted.
-- Settings is one page with eight panes, not eight windows: the host sends one `config` event and the page
+- Settings is one page with ten panes, not ten windows: the host sends one `config` event and the page
   fills every control from it. Everything saves as you change it, so there is no Save button to forget.
   Values the host cannot know (the installed Windows voices) are read in the renderer instead. The cards
   that need more than the config get an event each: `prompts`, `skills`, `mcp`, `health`, `plan`.
@@ -123,6 +124,17 @@ the plan and explains why the order is that way round.
 - Task and Memory are drawn on the bar and disabled. They need an endpoint and an instruction set of
   their own (docs/voice-routing.md phases 5 and 6); drawing them keeps the bar's shape from changing
   under the user when they land, and a disabled button says "later" where a missing one says nothing.
+- Which buttons the bar draws is `config.actionButtons`, sent to the page with the rest of the bar's
+  `config`. The page draws whatever arrives, so adding a route later is a config value and a label --
+  `ACTION_READY` in hud.ts is the list of the ones that go anywhere yet.
+- **Settings can write commands.json, so it is checked against the same schema reading uses**
+  (`upsertCommand`, `removeCommand`). A pane that could write a file the reader then refuses would
+  take every other command down with it, so the writer parses the draft with `Command`, refuses a
+  duplicate name, and only then replaces the file. commands.test.ts covers the destructive cases
+  against a temporary file, with electron and paths mocked out -- never the real ~/.bol.
+- The Commands editor reads and writes `editing.draft` in place, so changing the kind or having a save
+  refused redraws the form without losing what was typed into it. The form stays up until a `commands`
+  event comes back with no error, which is the only signal that the save took.
 - Speaking into the bar dictates; typing into it (--say, and the tray) asks. The split is about intent:
   you are at a keyboard already, so words typed into Bol are meant for Bol, and words spoken into it are
   meant for wherever you were. Ask Claude is now a button rather than the only way to reach him.

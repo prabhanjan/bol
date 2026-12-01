@@ -29,11 +29,33 @@ const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
 const sendButton = document.querySelector<HTMLButtonElement>('#send')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
-const actionButtons = [...document.querySelectorAll<HTMLButtonElement>('#actions button')]
+const actions = document.querySelector<HTMLElement>('#actions')!
 
 let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
 let hotkey = ''
+
+const ACTION_LABELS: Record<string, string> = { task: 'Task', memory: 'Memory', ask: 'Ask Claude' }
+/** The ones that go anywhere yet. The rest are drawn and disabled: the bar keeps its shape. */
+const ACTION_READY = new Set(['ask'])
+
+function drawActions({ names }: { names: string[] }) {
+	actions.textContent = ''
+	for (const name of names) {
+		const label = ACTION_LABELS[name]
+		if (label == null) continue
+		const button = document.createElement('button')
+		button.type = 'button'
+		button.textContent = label
+		if (ACTION_READY.has(name)) {
+			button.addEventListener('click', () => send({ event: { type: 'end', how: 'ask' } }))
+		} else {
+			button.disabled = true
+			button.title = 'Waiting on settings of its own'
+		}
+		actions.append(button)
+	}
+}
 let capture: { context: AudioContext; stream: MediaStream } | null = null
 
 function send({ event }: { event: WindowEvent }) {
@@ -142,6 +164,7 @@ window.bol.onEvent((event) => {
 		case 'config':
 			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
 			hotkey = event.hotkey
+			drawActions({ names: event.actionButtons })
 			break
 		case 'listen':
 			reset()
@@ -196,12 +219,6 @@ window.bol.onEvent((event) => {
 // The bar has no keyboard of its own, so every way out of a capture is a button or the Talk shortcut.
 sendButton.addEventListener('click', () => send({ event: { type: 'end', how: 'copy' } }))
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
-for (const button of actionButtons) {
-	const how = button.dataset['end']
-	// Task and Memory are drawn but disabled until they have settings of their own to be sent with.
-	if (how !== 'ask') continue
-	button.addEventListener('click', () => send({ event: { type: 'end', how } }))
-}
 
 /**
  * The window is sized to the bar, not the other way round, so the page has to say how tall it has

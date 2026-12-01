@@ -132,6 +132,7 @@ void app.whenReady().then(async () => {
 	bar.webContents.send(HOST_CHANNEL, {
 		type: 'config',
 		hotkey: 'Control+Alt+J',
+		actionButtons: ['task', 'memory', 'ask'],
 		isSpeechEnabled: false,
 		voice: null,
 		speechRate: 1,
@@ -277,12 +278,14 @@ void app.whenReady().then(async () => {
 				say: ['open hosts', 'open the hosts file'],
 				does: 'Opens C:\\Windows\\System32\\drivers\\etc\\hosts',
 				needsConfirmation: false,
+				action: { kind: 'open', target: 'C:\\Windows\\System32\\drivers\\etc\\hosts' },
 			},
 			{
 				name: 'add-task',
 				say: ['add task', 'add a task'],
 				does: 'Runs bol-task.ps1 {{rest}}',
 				needsConfirmation: true,
+				action: { kind: 'run', command: 'bol-task.ps1 {{rest}}', cwd: null },
 			},
 		],
 		error: null,
@@ -360,7 +363,7 @@ void app.whenReady().then(async () => {
 	} satisfies SettingsEvent)
 	settings.show()
 	await wait({ ms: 700 })
-	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'history', 'memory', 'general']) {
+	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'commands', 'actions', 'history', 'memory', 'general']) {
 		await settings.webContents.executeJavaScript(
 			`document.querySelector('nav button[data-pane="${pane}"]').click()`,
 		)
@@ -379,6 +382,14 @@ void app.whenReady().then(async () => {
 			await shoot({ window: settings, name: `settings-${pane}-${frame}` })
 		}
 	}
+
+	// The command editor, which only exists once you have asked for one.
+	await settings.webContents.executeJavaScript(
+		'document.querySelector("nav button[data-pane=commands]").click();' +
+			' document.querySelector("#add-command").click()',
+	)
+	await wait({ ms: 300 })
+	await shoot({ window: settings, name: 'settings-commands-editor' })
 
 	app.quit()
 })

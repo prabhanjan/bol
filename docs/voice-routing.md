@@ -469,6 +469,20 @@ Each one is shippable on its own.
    Task and Memory are drawn and disabled, waiting for phases 5 and 6. A disabled button says "later";
    a missing one says nothing, and the bar would change shape under the user when they arrive.
 
+2.8. **Two panes: Commands and Actions.** ✅ Commands leaves the Shortcuts pane and becomes an editor:
+   add, change and delete, with the trigger phrases one per line, rather than a list and a button that
+   opens the JSON. The writer parses a draft with the same schema the reader uses and refuses a
+   duplicate name, because a pane that can write a file the reader rejects can take every command down
+   with it; commands.test.ts covers that against a temporary file.
+
+   Actions says which buttons the bar draws (`config.actionButtons`) and holds what Task and Memory
+   will need: the endpoint, and the instruction each is given before anything is sent or written. The
+   instructions are settings rather than code because that is what they are -- prose telling Claude
+   what shape to put the words in.
+
+   Still open before Task can be built: what the endpoint expects. The instruction can be written
+   without knowing, the POST cannot.
+
 3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
    without the bar needing focus. Together with the task endpoint and the memory formatter behind them,
    which is what would make the choice worth more than two buttons.

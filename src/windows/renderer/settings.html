@@ -761,6 +761,45 @@
 				user-select: text;
 			}
 
+			/* The command editor: a form that stands in for the row it is editing. */
+			.editor .field {
+				display: flex;
+				flex-direction: column;
+				gap: 5px;
+				margin-bottom: 10px;
+			}
+
+			.editor .field > span {
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.editor .field input[type='text'],
+			.editor .field select {
+				width: 100%;
+				min-width: 0;
+			}
+
+			.editor .field textarea {
+				height: 58px;
+			}
+
+			.editor .field.inline {
+				flex-direction: row;
+				align-items: center;
+				gap: 8px;
+			}
+
+			.editor .form-actions {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+
+			.editor .form-actions .spacer {
+				margin-left: auto;
+			}
+
 			.editor textarea:focus {
 				outline: 1px solid var(--accent);
 				outline-offset: -1px;
@@ -1056,6 +1095,12 @@
 				</button>
 				<button data-pane="shortcuts">
 					<svg><use href="#i-keyboard" /></svg>Shortcuts
+				</button>
+				<button data-pane="commands">
+					<svg><use href="#i-terminal" /></svg>Commands
+				</button>
+				<button data-pane="actions">
+					<svg><use href="#i-play" /></svg>Actions
 				</button>
 				<button data-pane="history">
 					<svg><use href="#i-clock" /></svg>History
@@ -1544,30 +1589,6 @@
 					</div>
 
 					<div>
-						<div class="group-head">
-							<h2>Say it and it happens</h2>
-							<div class="trailing">
-								<button class="icon" id="refresh-commands" title="Read the file again">
-									<svg><use href="#i-refresh" /></svg>
-								</button>
-							</div>
-						</div>
-						<div class="card">
-							<div id="commands"></div>
-							<div class="actions">
-								<button class="btn spacer" id="open-commands-file">Open commands.json</button>
-							</div>
-						</div>
-						<div class="note">
-							When what you said starts with one of these phrases, Bol runs it and stops: no model
-							call, nothing typed, nothing spent. Anything after the phrase is passed on as
-							<code>{{rest}}</code>. Kept in <code>~\.bol\commands.json</code> and read fresh every
-							time, so an edit works on the very next thing you say. A <code>run</code> asks before it
-							runs unless you set <code>"needsConfirmation": false</code> on it.
-						</div>
-					</div>
-
-					<div>
 						<div class="group-head"><h2>On the command line</h2></div>
 						<div class="card">
 							<div class="row">
@@ -1616,6 +1637,107 @@
 				</section>
 
 				<!-- History ────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="commands">
+					<div>
+						<div class="group-head">
+							<h2>Say it and it happens</h2>
+							<div class="trailing">
+								<button class="icon" id="refresh-commands" title="Read the file again">
+									<svg><use href="#i-refresh" /></svg>
+								</button>
+							</div>
+						</div>
+						<div class="card">
+							<div id="commands"></div>
+							<div class="actions">
+								<button class="btn" id="add-command">Add a command</button>
+								<button class="btn spacer" id="open-commands-file">Open commands.json</button>
+							</div>
+						</div>
+						<div class="note">
+							When what you said starts with one of these phrases, Bol runs it and stops: no model
+							call, nothing typed, nothing spent. Anything after the phrase is passed on as
+							<code>{{rest}}</code>, and a <code>run</code> can also read it from
+							<code>$env:BOL_SAID</code>. Only the shortcut ending looks for a phrase — press ✓ or an
+							action button and the same words are just words. Kept in
+							<code>~\.bol\commands.json</code> and read fresh every time, so an edit here or by hand
+							works on the very next thing you say.
+						</div>
+					</div>
+				</section>
+
+				<section class="pane" data-pane="actions">
+					<div>
+						<div class="group-head"><h2>Buttons on the bar</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-check" /></svg>
+									<div><b>Task</b><span>Shaped by Claude, then sent to your endpoint</span></div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="action-task" /><span></span></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-memory" /></svg>
+									<div><b>Memory</b><span>Structured, then kept in the memory folder</span></div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="action-memory" /><span></span></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-sparkle" /></svg>
+									<div><b>Ask Claude</b><span>Straight through, with your memory</span></div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="action-ask" /><span></span></label>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							These sit along the bottom of the voice bar. Pressing one ends the capture and sends it
+							there instead of dictating it — so it never needs a second shortcut, and a button beats a
+							command phrase in the words. Only Ask Claude goes anywhere yet; Task and Memory are drawn
+							and disabled until the two cards below are wired to something.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Task</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-globe" /></svg>
+									<div><b>Endpoint</b><span>Where a finished task is sent</span></div>
+								</div>
+								<div class="control">
+									<input type="text" id="task-endpoint" placeholder="https://…" />
+								</div>
+							</div>
+							<div class="editor"><textarea id="task-instruction" spellcheck="false"></textarea></div>
+						</div>
+						<div class="note">
+							What Claude is told to do with the words before they are sent. Nothing is posted yet: the
+							endpoint still has to be given a shape to post in, which is the next piece of work.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Memory</h2></div>
+						<div class="card">
+							<div class="editor"><textarea id="memory-instruction" spellcheck="false"></textarea></div>
+						</div>
+						<div class="note">
+							How something said out loud is turned into something worth keeping. What it writes lands
+							in the memory folder, which the Memory pane lists.
+						</div>
+					</div>
+				</section>
+
 				<section class="pane" data-pane="history">
 					<div class="note" style="padding: 0 2px">
 						Everything Bol has heard and what it did with each one, dropped captures included. It

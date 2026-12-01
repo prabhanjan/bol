@@ -27,7 +27,16 @@ import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
-import { describe, needsConfirmation, phrasesOf, readCommands, runCommand, type Command } from './commands'
+import {
+	describe,
+	needsConfirmation,
+	phrasesOf,
+	readCommands,
+	removeCommand,
+	runCommand,
+	upsertCommand,
+	type Command,
+} from './commands'
 import { deliverText } from './deliver'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
@@ -44,6 +53,7 @@ import {
 	type PillEvent,
 	type SettingsEvent,
 	type SettingsInput,
+	type CommandDraft,
 	type SkillItem,
 	type McpServerStatus,
 	type WindowEvent,
@@ -429,7 +439,8 @@ async function sendCaptures() {
 	sendSettings({ event: { type: 'captures', items: await readCaptures() } })
 }
 
-function sendCommands() {
+/** `problem` is what the last edit said, which matters more than anything the file itself says. */
+function sendCommands({ problem }: { problem?: string | null } = {}) {
 	const { list, error } = readCommands()
 	sendSettings({
 		event: {
@@ -439,10 +450,27 @@ function sendCommands() {
 				say: command.say,
 				does: describe({ command }),
 				needsConfirmation: needsConfirmation({ command }),
+				action:
+					command.do.kind === 'open'
+						? { kind: 'open', target: command.do.target }
+						: { kind: 'run', command: command.do.command, cwd: command.do.cwd },
 			})),
-			error,
+			error: problem ?? error,
 		},
 	})
+}
+
+/** Settings edits a command in the shape it shows one; the file wants `do`, so it is put back here. */
+function commandFrom({ draft }: { draft: CommandDraft }): unknown {
+	return {
+		name: draft.name,
+		say: draft.say,
+		needsConfirmation: draft.needsConfirmation,
+		do:
+			draft.action.kind === 'open'
+				? { kind: 'open', target: draft.action.target }
+				: { kind: 'run', command: draft.action.command, cwd: draft.action.cwd },
+	}
 }
 
 /** The file and what the brain makes of it, together: a row is only honest with both halves. */
@@ -1007,6 +1035,7 @@ function sendConfig() {
 		event: {
 			type: 'config',
 			hotkey: firstHotkey(),
+			actionButtons: config.actionButtons,
 			isSpeechEnabled: config.isSpeechEnabled,
 			voice: config.voice,
 			speechRate: config.speechRate,
@@ -1271,6 +1300,12 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'commands':
 			sendCommands()
+			break
+		case 'saveCommand':
+			sendCommands({ problem: upsertCommand({ was: input.was, draft: commandFrom({ draft: input.command }) }) })
+			break
+		case 'removeCommand':
+			sendCommands({ problem: removeCommand({ name: input.name }) })
 			break
 		case 'captures':
 			void sendCaptures()

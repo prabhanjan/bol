@@ -9,7 +9,15 @@ import type { McpEntry } from './mcp-config'
 
 export type HostEvent =
 	/** The host is ready; the window can draw itself. */
-	| { type: 'config'; hotkey: string; isSpeechEnabled: boolean; voice: string | null; speechRate: number }
+	| {
+			type: 'config'
+			hotkey: string
+			/** The buttons along the bottom of the bar, in the order to draw them. */
+			actionButtons: ActionButton[]
+			isSpeechEnabled: boolean
+			voice: string | null
+			speechRate: number
+		}
 	/** Open the bar and start capturing. */
 	| { type: 'listen' }
 	| { type: 'transcript'; text: string; isFinal: boolean }
@@ -79,13 +87,23 @@ export type MemoryItem = { file: string; name: string; description: string; type
 export type SkillItem = { name: string; description: string }
 
 /** One phrase that runs something instead of reaching the model (commands.ts), flattened for display. */
-export type CommandItem = {
+/** Where a capture can be sent from the bar instead of being dictated. */
+export type ActionButton = 'task' | 'memory' | 'ask'
+
+export type CommandAction =
+	| { kind: 'open'; target: string }
+	| { kind: 'run'; command: string; cwd: string | null }
+
+/** A command as Settings edits it. The host turns it into the shape commands.json is written in. */
+export type CommandDraft = {
 	name: string
 	say: string[]
-	/** One line saying what it does. */
-	does: string
 	needsConfirmation: boolean
+	action: CommandAction
 }
+
+/** One line saying what it does, added to the draft for the list to show. */
+export type CommandItem = CommandDraft & { does: string }
 
 /**
  * One capture, for the History pane: everything Bol has heard, whatever became of it. The measurements
@@ -194,6 +212,9 @@ export type SettingsInput =
 	| { type: 'mcpSignIn'; name: string }
 	| { type: 'health' }
 	| { type: 'commands' }
+	/** Add a command, or replace the one that was called `was`. */
+	| { type: 'saveCommand'; was: string | null; command: CommandDraft }
+	| { type: 'removeCommand'; name: string }
 	| { type: 'captures' }
 	/** Forget one capture, named by the instant it was written, or the lot. */
 	| { type: 'forgetCapture'; at: string }
