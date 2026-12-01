@@ -38,6 +38,16 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 - The dictation pill is `focusable: false` and only ever `showInactive()`. A window that took focus would
   take the keystrokes with it, and the words would land in Bol instead of the app being dictated into.
 - Dictation makes no model call at all, which is the point of it: it costs nothing against the plan.
+- **"Listening failed: self signed certificate in certificate chain" is antivirus, not Bol.** A product
+  with HTTPS inspection (Kaspersky, on this machine) terminates TLS itself and presents its own
+  certificate — to *some* connections and not others: a measured run against the speech endpoint had
+  roughly half the handshakes carrying `Kaspersky Anti-Virus Personal Root Certificate` instead of
+  `WE1`/GlobalSign, interleaved minute by minute. So the session opens up to three sockets before giving
+  up, and only for errors that say a chain could not be verified; a refused login is never retried. The
+  real cure is the user's: allow api.anthropic.com in the product's encrypted-connection scanning.
+- Audio is queued until the socket opens (three seconds of it, oldest dropped first). The microphone is
+  live before the socket is, so this is what makes a second attempt cost a few words instead of the
+  sentence — and it stops the start of every capture being clipped, which it quietly was before.
 - Never `__dirname` for paths at runtime — the bundler replaces it with the source directory. Use `HERE`
   and `ROOT` from `main/here.ts`.
 - Chromium rewrites the command line and mixes its own switches into `argv`, so options carry their value
