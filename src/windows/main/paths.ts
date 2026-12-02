@@ -30,3 +30,8 @@ export const COMMANDS_FILE = join(BOL_DIR, 'commands.json')
  * object the Mac app reads out of the login keychain (see src/swift/core/claude-auth.swift).
  */
 export const CLAUDE_CREDENTIALS_FILE = join(homedir(), '.claude', '.credentials.json')
+/**
+ * How a capture from each app has usually been ended (preferred.ts). Counters, nothing else: Bol starts
+ * again from nothing rather than trying to recover a broken one.
+ */
+export const CHOICES_FILE = join(BOL_DIR, 'choices.json')

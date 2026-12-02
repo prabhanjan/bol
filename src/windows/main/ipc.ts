@@ -25,6 +25,11 @@ export type HostEvent =
 	| { type: 'transcript'; text: string; isFinal: boolean }
 	/** Stop capturing, keep the bar up. */
 	| { type: 'stopCapture' }
+	/**
+	 * What words from the app that had the keyboard have usually been ended with (preferred.ts). A ring
+	 * round that button and nothing else: the default stays the default.
+	 */
+	| { type: 'suggest'; ending: 'copy' | 'ask' | 'task' }
 	/** Capture for dictation: the microphone runs, the bar stays out of sight. */
 	| { type: 'captureOnly' }
 	| { type: 'state'; state: 'idle' | 'listening' | 'thinking' | 'speaking' }

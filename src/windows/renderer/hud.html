@@ -204,6 +204,16 @@
 				cursor: default;
 			}
 
+			/*
+			 * What words from this app usually end up as (preferred.ts). A ring, deliberately: the button
+			 * still has to be pressed, because a route that changed itself would be the guessing this app
+			 * has twice decided not to do.
+			 */
+			#top .is-suggested,
+			#actions .is-suggested {
+				box-shadow: 0 0 0 2px var(--accent);
+			}
+
 			#heard {
 				font-size: 22px;
 				line-height: 1.3;

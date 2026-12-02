@@ -39,6 +39,9 @@ import {
 } from './commands'
 import { deliverText } from './deliver'
 import { correct } from './dictionary'
+// `Ending` is what a capture is being ended for: `dictate` is the Talk shortcut itself and the only one a
+// command phrase gets a say in, because it is the default rather than a choice; the others are buttons.
+import { readChoices, remembered, suggestion, writeChoices, type Ending, type Suggested } from './preferred'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction, type Front } from './control'
@@ -121,13 +124,9 @@ const BAR_MARGIN = 40
 const MIN_BAR_HEIGHT = 120
 
 type State = 'idle' | 'listening' | 'thinking' | 'speaking'
-/**
- * What a capture is being ended for. `dictate` is the Talk shortcut itself and the only one a command
- * phrase gets a say in, because it is the default rather than a choice; the others are buttons.
- */
-type Ending = 'dictate' | 'copy' | 'ask' | 'task'
-
 let config: Config = readConfig()
+/** How captures from each app have usually been ended, for the ring on a button (preferred.ts). */
+let choices = readChoices()
 let window: BrowserWindow | null = null
 let pill: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
@@ -616,6 +615,12 @@ async function openBar() {
 	wasInFront = null
 	void readFront().then((front) => {
 		wasInFront = front
+		// Only while it is still listening: once the bar is thinking, the choice has already been made. And
+		// only for a button the bar is drawing -- a ring round nothing is a puzzle, not a hint.
+		if (state !== 'listening') return
+		const drawn = config.actionButtons.filter((name): name is 'ask' | 'task' => name === 'ask' || name === 'task')
+		const ending = suggestion({ choices, app: front?.process ?? null, among: ['copy', ...drawn] })
+		if (ending != null) send({ event: { type: 'suggest', ending } })
 	})
 	if (claudeExecutable == null) {
 		send({ event: { type: 'error', message: 'Claude Code is not installed, or not on your PATH.' } })
@@ -709,6 +714,10 @@ function finishListening() {
 	}
 	logCapture({ capture, decision, source: 'bar', speech })
 	void sendCaptures()
+	// What was done with words from that app, for next time. Counted after the gates, so a capture nobody
+	// spoke into never becomes a habit.
+	choices = remembered({ choices, app: wasInFront?.process ?? null, ending })
+	writeChoices({ choices })
 	log({ msg: `heard: ${decision.text} → ${decision.route} (${decision.reason})` })
 	send({ event: { type: 'transcript', text: decision.text, isFinal: true } })
 	act({ decision, commands })

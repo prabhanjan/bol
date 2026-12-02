@@ -39,6 +39,18 @@ const ACTION_LABELS: Record<string, string> = { task: 'Task', memory: 'Memory', 
 /** The ones that go anywhere yet. The rest are drawn and disabled: the bar keeps its shape. */
 const ACTION_READY = new Set(['ask', 'task'])
 
+/**
+ * A ring round the button words from this app usually go to (preferred.ts). It is drawn, not pressed:
+ * the ending is still whichever button you choose, or the shortcut's own if you choose none.
+ */
+function suggest({ ending }: { ending: 'copy' | 'ask' | 'task' }) {
+	const button =
+		ending === 'copy' ? document.getElementById('send') : actions.querySelector(`[data-name="${ending}"]`)
+	if (button == null) return
+	button.classList.add('is-suggested')
+	button.setAttribute('title', 'What you usually do with words from this app')
+}
+
 function drawActions({ names }: { names: string[] }) {
 	actions.textContent = ''
 	for (const name of names) {
@@ -47,6 +59,7 @@ function drawActions({ names }: { names: string[] }) {
 		const button = document.createElement('button')
 		button.type = 'button'
 		button.textContent = label
+		button.dataset['name'] = name
 		if (name === 'ask' || name === 'task') {
 			button.addEventListener('click', () => send({ event: { type: 'end', how: name } }))
 		} else {
@@ -191,6 +204,11 @@ function reset() {
 	reply.textContent = ''
 	reply.classList.remove('is-error')
 	activity.textContent = ''
+	// Last capture's suggestion, which was about the app you were in then.
+	for (const marked of document.querySelectorAll('.is-suggested')) {
+		marked.classList.remove('is-suggested')
+		marked.removeAttribute('title')
+	}
 }
 
 window.bol.onEvent((event) => {
@@ -226,6 +244,9 @@ window.bol.onEvent((event) => {
 		case 'stopCapture':
 			tick({ isStarting: false })
 			stopCapture()
+			break
+		case 'suggest':
+			suggest({ ending: event.ending })
 			break
 		case 'state':
 			setState({ state: event.state })

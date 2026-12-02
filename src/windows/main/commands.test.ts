@@ -17,7 +17,11 @@ const COMMANDS_FILE = join(folder, 'commands.json')
 // Both test files mock Electron, and the first one to register wins for the whole run -- so each has
 // to offer everything the other test file's module imports, not only its own.
 mock.module('electron', () => ({ dialog: {}, shell: {}, net: { fetch: () => Promise.reject(new Error('not in a test')) } }))
-mock.module('./paths', () => ({ COMMANDS_FILE }))
+// Paths is redirected rather than replaced: a mock listing only the exports this file happens to need
+// takes the others away from every module in the run, and the next one to import ~/.bol for something
+// else (preferred.ts, for its counters) fails to load with no hint as to why.
+const paths = await import('./paths')
+mock.module('./paths', () => ({ ...paths, COMMANDS_FILE }))
 mock.module('./log', () => ({ log: () => {} }))
 
 const { readCommands, removeCommand, upsertCommand } = await import('./commands')
