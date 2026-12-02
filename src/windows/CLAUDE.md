@@ -116,6 +116,15 @@ know when touching it:
 - A tilt wheel is not a button. Windows sends it as WM_MOUSEHWHEEL, a delta with no down or up, so it can
   open the bar but could never be the dictation hold key; the thumb buttons and the wheel click are real
   virtual keys and could be, if that is ever wanted.
+- **The preview's settings pass is not a check you can rely on.** It hangs partway through the panes on a
+  loaded machine, and did so before the Dictionary pane existed (rebuilt from the commit before it, it
+  managed no settings pictures at all). The bar and the pill are reliable. What does answer "did I break
+  Settings" in seconds is a throwaway Electron script that loads `build/windows/settings.html` with the
+  real preload, waits for the page's own `ready` on `bol:settings-input`, and then asks the page what it
+  drew (`nav button` count, the ids a change added, any console message above a warning). Write the path
+  with forward slashes: a Windows one through a shell heredoc loses its backslashes -- `\bol` becomes a
+  backspace and "ol" -- `loadFile` then rejects unhandled, and the script hangs looking exactly like the
+  bug being hunted.
 - Settings is one page with ten panes, not ten windows: the host sends one `config` event and the page
   fills every control from it. Everything saves as you change it, so there is no Save button to forget.
   Values the host cannot know (the installed Windows voices) are read in the renderer instead. The cards
