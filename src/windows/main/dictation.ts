@@ -127,6 +127,7 @@ export class Dictation {
 			return
 		}
 		const session = new ClaudeSpeechToTextSession({
+			terms: this.options.config().dictionary.map((entry) => entry.to),
 			onTranscript: ({ text, isFinal }) => {
 				if (isFinal) {
 					this.heard.final = [this.heard.final, text].filter((part) => part !== '').join(' ')

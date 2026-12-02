@@ -6,7 +6,7 @@
 // socket says nothing about whether the next one will work.
 
 import { describe, expect, test } from 'bun:test'
-import { isWorthRetrying, wording } from './stt-claude'
+import { isWorthRetrying, keyterms, wording } from './stt-claude'
 
 const failure = ({ code, message = 'something went wrong' }: { code?: string; message?: string }) =>
 	Object.assign(new Error(message), code == null ? {} : { code })
@@ -55,5 +55,39 @@ describe('what it says when trying again did not help', () => {
 		expect(wording({ error: failure({ message: 'Unexpected server response: 503' }) })).toBe(
 			'Listening failed: Unexpected server response: 503',
 		)
+	})
+})
+
+describe('the words the recognizer is told to expect', () => {
+	test('the caller’s own come first, then the built-in ones', () => {
+		const list = keyterms({ extra: ['Prabhanjan', 'Reyansh'] }).split(',')
+		expect(list.slice(0, 2)).toEqual(['Prabhanjan', 'Reyansh'])
+		expect(list).toContain('Claude Code')
+	})
+
+	test('the same word twice is sent once, whatever its capitals', () => {
+		const list = keyterms({ extra: ['claude', 'Claude', 'CLAUDE'] }).split(',')
+		expect(list.filter((term) => term.toLowerCase() === 'claude')).toEqual(['claude'])
+	})
+
+	test('a comma inside a term would split it, so it becomes a space', () => {
+		expect(keyterms({ extra: ['Panigrahi, Prabhanjan'] }).split(',')[0]).toBe('Panigrahi Prabhanjan')
+	})
+
+	test('blank entries are left out rather than sent as nothing', () => {
+		expect(keyterms({ extra: ['  ', ''] }).split(',')).not.toContain('')
+	})
+
+	test('over the limit, whole terms are dropped and none is cut short', () => {
+		// Half a name is worse than no name: a word the recognizer now expects and nobody will say.
+		const long = Array.from({ length: 60 }, (_unused, at) => `Name${at}`.padEnd(30, 'x'))
+		const sent = keyterms({ extra: long })
+		expect(sent.length).toBeLessThanOrEqual(1024)
+		for (const term of sent.split(',')) expect(long.includes(term) || term.length < 30).toBe(true)
+		expect(sent.split(',').every((term) => term.trim() !== '')).toBe(true)
+	})
+
+	test('with nothing extra it is still the built-in list', () => {
+		expect(keyterms({ extra: [] }).split(',')).toContain('Anthropic')
 	})
 })

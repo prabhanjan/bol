@@ -55,6 +55,9 @@ export function wording({ error }: { error: Error & { code?: string } }): string
 	return 'Listening failed: something on this PC is inspecting the connection. Allow api.anthropic.com in its HTTPS scanning.'
 }
 
+/** The header's own limit. */
+const KEY_TERMS_LIMIT = 1024
+
 /** Words the recognizer should expect, as Constants.speechKeyterms does on the Mac. */
 const KEY_TERMS = [
 	'Bol',
@@ -73,14 +76,44 @@ const KEY_TERMS = [
 	'VS Code',
 ]
 
+/**
+ * What to tell the recognizer to expect, as the header wants it. The caller's own words come first and the
+ * built-in list fills what is left: a name it has never heard is exactly what this is for, and the limit
+ * is real. "Prabhanjan" came back as "Provincian" while this list was only ever the fifteen below -- no
+ * replacement afterwards can mend that, because the right word was never in the running.
+ *
+ * Terms are dropped whole rather than cut short. Half a name is worse than no name: it is a word the
+ * recognizer will now expect and nobody will ever say.
+ */
+export function keyterms({ extra }: { extra: string[] }): string {
+	const seen = new Set<string>()
+	const kept: string[] = []
+	let length = 0
+	for (const term of [...extra, ...KEY_TERMS]) {
+		// The header is comma-separated, so a comma inside a term would split it into two of them.
+		const clean = term.replaceAll(',', ' ').replace(/\s+/g, ' ').trim()
+		if (clean === '') continue
+		const key = clean.toLowerCase()
+		if (seen.has(key)) continue
+		const cost = clean.length + (kept.length === 0 ? 0 : 1)
+		if (length + cost > KEY_TERMS_LIMIT) continue
+		seen.add(key)
+		kept.push(clean)
+		length += cost
+	}
+	return kept.join(',')
+}
+
 export type Transcript = { text: string; isFinal: boolean }
 
-type Handlers = {
+type Options = {
 	onTranscript: (transcript: Transcript) => void
 	/** Why listening failed, worded for the user. */
 	onError: (problem: { message: string; isUnauthorized: boolean }) => void
 	/** Called once, after flush() produced its final text (or it failed). */
 	onFinished: () => void
+	/** Words this capture should expect on top of the built-in ones: the dictionary's (dictionary.ts). */
+	terms?: string[]
 }
 
 /** One utterance. Audio in is 16 kHz mono signed 16-bit PCM. */
@@ -98,7 +131,7 @@ export class ClaudeSpeechToTextSession {
 	private queued: Buffer[] = []
 	private queuedBytes = 0
 
-	constructor(private handlers: Handlers) {}
+	constructor(private options: Options) {}
 
 	start({ token }: { token: string }) {
 		if (this.phase !== 'idle') return
@@ -124,9 +157,7 @@ export class ClaudeSpeechToTextSession {
 				authorization: `Bearer ${token}`,
 				'x-app': 'cli',
 				'user-agent': 'claude-cli/bol (external, cli)',
-				'x-config-keyterms': KEY_TERMS.map((term) => term.replaceAll(',', ' '))
-					.join(',')
-					.slice(0, 1024),
+				'x-config-keyterms': keyterms({ extra: this.options.terms ?? [] }),
 			},
 		})
 		this.socket = socket
@@ -234,7 +265,7 @@ export class ClaudeSpeechToTextSession {
 				const text = object['data']
 				if (typeof text === 'string' && text !== '') {
 					this.pending = text
-					this.handlers.onTranscript({ text, isFinal: false })
+					this.options.onTranscript({ text, isFinal: false })
 				}
 				break
 			}
@@ -259,7 +290,7 @@ export class ClaudeSpeechToTextSession {
 		if (this.pending === '') return
 		const text = this.pending
 		this.pending = ''
-		this.handlers.onTranscript({ text, isFinal: true })
+		this.options.onTranscript({ text, isFinal: true })
 	}
 
 	private finish() {
@@ -267,7 +298,7 @@ export class ClaudeSpeechToTextSession {
 		this.phase = 'finished'
 		this.emitPendingAsFinal()
 		this.teardown()
-		this.handlers.onFinished()
+		this.options.onFinished()
 	}
 
 	private teardown() {
@@ -287,6 +318,6 @@ export class ClaudeSpeechToTextSession {
 	private report(problem: { message: string; isUnauthorized: boolean }) {
 		if (this.hasReportedError) return
 		this.hasReportedError = true
-		this.handlers.onError(problem)
+		this.options.onError(problem)
 	}
 }

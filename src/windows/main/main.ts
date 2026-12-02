@@ -652,6 +652,9 @@ async function openBar() {
 		return
 	}
 	const session = new ClaudeSpeechToTextSession({
+		// The dictionary is a list of words that matter to this user, which is exactly what the recognizer
+		// should be expecting. Mending the transcript afterwards only works when the right word was heard.
+		terms: config.dictionary.map((entry) => entry.to),
 		onTranscript: ({ text, isFinal }) => {
 			if (isFinal) {
 				heard.final = [heard.final, text].filter((part) => part !== '').join(' ')
