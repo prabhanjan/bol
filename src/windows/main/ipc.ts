@@ -17,6 +17,8 @@ export type HostEvent =
 			isSpeechEnabled: boolean
 			voice: string | null
 			speechRate: number
+			/** Play a tick when the microphone opens and closes. */
+			isTickEnabled: boolean
 		}
 	/** Open the bar and start capturing. */
 	| { type: 'listen' }

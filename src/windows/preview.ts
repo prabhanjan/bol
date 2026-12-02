@@ -136,6 +136,8 @@ void app.whenReady().then(async () => {
 		isSpeechEnabled: false,
 		voice: null,
 		speechRate: 1,
+		// Pictures of the bar, taken in a row: a tick per scene would be a dozen beeps for nothing.
+		isTickEnabled: false,
 	} satisfies HostEvent)
 	bar.show()
 	await wait({ ms: 700 })

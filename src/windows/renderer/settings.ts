@@ -940,6 +940,7 @@ window.bolSettings.onEvent((event) => {
 				dictionary = event.config.dictionary.map((entry) => ({ ...entry }))
 				drawDictionary()
 			}
+			$<HTMLInputElement>('ticks').checked = event.config.isTickEnabled
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
 			for (const id of ['dictation-key', 'dictation-key-2']) {
@@ -1278,6 +1279,9 @@ $<HTMLInputElement>('login').addEventListener('change', (e) =>
 )
 $<HTMLInputElement>('dictation').addEventListener('change', (e) =>
 	save({ change: { isDictationEnabled: (e.target as HTMLInputElement).checked } }),
+)
+$<HTMLInputElement>('ticks').addEventListener('change', (e) =>
+	save({ change: { isTickEnabled: (e.target as HTMLInputElement).checked } }),
 )
 $<HTMLSelectElement>('dictation-key').addEventListener('change', (e) =>
 	save({ change: { dictationKey: (e.target as HTMLSelectElement).value } }),

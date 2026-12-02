@@ -42,6 +42,12 @@ export const Config = z.object({
 	isScreenEnabled: z.boolean().default(true),
 	/** Read replies out loud with a Windows (SAPI) voice. */
 	isSpeechEnabled: z.boolean().default(true),
+	/**
+	 * A short tick when the microphone opens and another when it closes. The bar sits at the bottom of
+	 * the screen and you are looking at the box you are dictating into, so "is it listening?" is a
+	 * question the eyes cannot answer and a sound can.
+	 */
+	isTickEnabled: z.boolean().default(true),
 	/** A voice name as the system reports it; null picks the system default. */
 	voice: z.string().nullable().default(null),
 	speechRate: z.number().min(0.5).max(2).default(1.05),

@@ -1055,6 +1055,7 @@ function sendConfig() {
 			isSpeechEnabled: config.isSpeechEnabled,
 			voice: config.voice,
 			speechRate: config.speechRate,
+			isTickEnabled: config.isTickEnabled,
 		},
 	})
 }

@@ -31,7 +31,7 @@ const sendButton = document.querySelector<HTMLButtonElement>('#send')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
 const actions = document.querySelector<HTMLElement>('#actions')!
 
-let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05 }
+let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05, isTickEnabled: true }
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
 let hotkey = ''
 
@@ -57,6 +57,40 @@ function drawActions({ names }: { names: string[] }) {
 	}
 }
 let capture: { context: AudioContext; stream: MediaStream } | null = null
+
+// Two short ticks ─────────────────────────────────────────
+
+/**
+ * Its own context, made on the first tick: the capture's runs at 16 kHz and only while it is capturing,
+ * and the closing tick has to outlive it.
+ */
+let ticker: AudioContext | null = null
+
+const TICK_SECONDS = 0.07
+
+/** Up when the microphone opens, down when it closes, so the two are never mistaken for each other. */
+function tick({ isStarting }: { isStarting: boolean }) {
+	if (!settings.isTickEnabled) return
+	try {
+		ticker ??= new AudioContext()
+		void ticker.resume()
+		const at = ticker.currentTime
+		const tone = ticker.createOscillator()
+		const level = ticker.createGain()
+		tone.type = 'sine'
+		tone.frequency.setValueAtTime(isStarting ? 880 : 587.33, at)
+		// An envelope, not a switch. A tone that starts at full volume starts with a click, and the click
+		// is the loudest part of it.
+		level.gain.setValueAtTime(0, at)
+		level.gain.linearRampToValueAtTime(0.16, at + 0.012)
+		level.gain.exponentialRampToValueAtTime(0.0001, at + TICK_SECONDS)
+		tone.connect(level).connect(ticker.destination)
+		tone.start(at)
+		tone.stop(at + TICK_SECONDS)
+	} catch {
+		// A PC with no output device is not a reason for the bar to stop working.
+	}
+}
 
 function send({ event }: { event: WindowEvent }) {
 	window.bol.send(event)
@@ -162,13 +196,19 @@ function reset() {
 window.bol.onEvent((event) => {
 	switch (event.type) {
 		case 'config':
-			settings = { isSpeechEnabled: event.isSpeechEnabled, voice: event.voice, speechRate: event.speechRate }
+			settings = {
+				isSpeechEnabled: event.isSpeechEnabled,
+				voice: event.voice,
+				speechRate: event.speechRate,
+				isTickEnabled: event.isTickEnabled,
+			}
 			hotkey = event.hotkey
 			drawActions({ names: event.actionButtons })
 			break
 		case 'listen':
 			reset()
 			setState({ state: 'listening' })
+			tick({ isStarting: true })
 			void startCapture()
 			break
 		case 'transcript':
@@ -178,10 +218,13 @@ window.bol.onEvent((event) => {
 			heard.scrollTop = heard.scrollHeight
 			break
 		case 'captureOnly':
-			// Dictation: the microphone runs, but the bar stays out of sight.
+			// Dictation: the microphone runs, but the bar stays out of sight. All the more reason for a
+			// tick -- there is nothing on screen to look at at all.
+			tick({ isStarting: true })
 			void startCapture()
 			break
 		case 'stopCapture':
+			tick({ isStarting: false })
 			stopCapture()
 			break
 		case 'state':
