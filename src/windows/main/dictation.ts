@@ -15,6 +15,7 @@ import { gatesFrom, type Config } from './config'
 import type { Control } from './control'
 import { deliverText } from './deliver'
 import { correct } from './dictionary'
+import { tidied } from './tidy'
 import { HERE } from './here'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
@@ -217,9 +218,16 @@ export class Dictation {
 			this.options.onPhase({ phase: 'idle', text: '' })
 			return
 		}
-		const spoken = decision.text
 		this.isDelivering = true
-		this.options.onPhase({ phase: 'working', text: spoken })
+		this.options.onPhase({ phase: 'working', text: decision.text })
+		// The pill is already up and saying working, so the wait has somewhere to show. Nothing is on its way
+		// anywhere yet: the clipboard write is below.
+		const spoken = await tidied({
+			text: decision.text,
+			isEnabled: config.isTidyEnabled,
+			instruction: config.tidyInstruction,
+		})
+		if (spoken !== decision.text) this.options.onPhase({ phase: 'working', text: spoken })
 		try {
 			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
 			// The hold already put the keyboard where it belongs, so the old clipboard goes back afterwards.

@@ -12,6 +12,12 @@ const MEMORY_INSTRUCTION =
 	'Turn what was said into one thing worth remembering: a short name, a one-line description, then the ' +
 	'fact itself. Convert relative dates to absolute ones. Add nothing that was not said.'
 
+/** What Claude is told to do with dictated words when the tidy-up pass is on (tidy.ts). */
+const TIDY_INSTRUCTION =
+	'Rewrite the text below as clean prose: remove filler words ("um", "uh", "like", "you know"), fix ' +
+	'punctuation and capitalisation, and split run-on sentences. Change nothing else -- not the wording, ' +
+	'not the meaning, not the order, and add nothing. Reply with the rewritten text alone and no comment.'
+
 export const Config = z.object({
 	/**
 	 * Everything that opens the voice bar, the way Typeless lets you bind several. Each one is either an
@@ -64,6 +70,12 @@ export const Config = z.object({
 	 * clipboard is put back), or typed character by character (slower, never touches the clipboard).
 	 */
 	dictationDelivery: z.enum(['paste', 'type']).default('paste'),
+	/**
+	 * Hand dictated words to Haiku to be tidied before they are typed (tidy.ts). Off, and it has to be:
+	 * dictation is otherwise the one thing in Bol that costs nothing and answers in a second.
+	 */
+	isTidyEnabled: z.boolean().default(false),
+	tidyInstruction: z.string().default(TIDY_INSTRUCTION),
 	/**
 	 * What a capture has to have before Bol acts on it (router.ts). A trigger you did not speak into
 	 * should feel like nothing happened, because nothing did.

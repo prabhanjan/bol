@@ -42,6 +42,7 @@ import { correct } from './dictionary'
 // `Ending` is what a capture is being ended for: `dictate` is the Talk shortcut itself and the only one a
 // command phrase gets a say in, because it is the default rather than a choice; the others are buttons.
 import { readChoices, remembered, suggestion, writeChoices, type Ending, type Suggested } from './preferred'
+import { tidied } from './tidy'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction, type Front } from './control'
@@ -806,6 +807,16 @@ function describeWindow({ front }: { front: Front | null }): string {
  */
 async function dictate({ text }: { text: string }) {
 	clipboard.writeText(text)
+	// Tidied while the bar is still up and before the keyboard is handed back. The handoff is the point of
+	// no return -- a model call on the far side of it would leave the bar gone and the words still being
+	// rewritten -- and the raw words are already on the clipboard, so the floor holds either way.
+	if (config.isTidyEnabled) send({ event: { type: 'activity', text: 'Tidying it up…' } })
+	const words = await tidied({
+		text,
+		isEnabled: config.isTidyEnabled,
+		instruction: config.tidyInstruction,
+	})
+	if (words !== text) clipboard.writeText(words)
 	const { target, isAlreadyFront } = await pasteTarget()
 	wasInFront = null
 	// Nothing to hand back if you are already standing there.
@@ -818,7 +829,7 @@ async function dictate({ text }: { text: string }) {
 	hideBar()
 	if (!isBack) {
 		// Nothing to paste into: Windows refused, or the bar was opened with nothing else in front.
-		log({ msg: `dictated to the clipboard: ${text}` })
+		log({ msg: `dictated to the clipboard: ${words}` })
 		return
 	}
 	try {
@@ -829,8 +840,8 @@ async function dictate({ text }: { text: string }) {
 		if (landing == null || landing.window !== target?.window) {
 			log({ msg: `paste landing: ${describeWindow({ front: landing })}, not the target` })
 		}
-		await deliverText({ text, control, delivery: config.dictationDelivery, keepsClipboard: true })
-		log({ msg: `dictated: ${text}` })
+		await deliverText({ text: words, control, delivery: config.dictationDelivery, keepsClipboard: true })
+		log({ msg: `dictated: ${words}` })
 	} catch (e) {
 		log({ msg: `bar: could not paste (${e})` })
 		window?.showInactive()

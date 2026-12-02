@@ -1534,10 +1534,36 @@
 									</select>
 								</div>
 							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-wand" /></svg>
+									<div>
+										<b>Tidy it up first</b
+										><span>Haiku strips the “um”s and fixes the punctuation</span>
+									</div>
+								</div>
+								<div class="control">
+									<label class="switch"><input type="checkbox" id="tidy" /><span></span></label>
+								</div>
+							</div>
 						</div>
 						<div class="note">
 							Hold the key in any app, speak, and let go: what you said is typed where you were. Dictation
-							makes no model call, so it costs nothing against your Claude plan.
+							makes no model call, so it costs nothing against your Claude plan — unless you turn on
+							tidying, which hands each one to Haiku and does.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>Tidying</h2></div>
+						<div class="card">
+							<div class="editor"><textarea id="tidy-instruction" spellcheck="false"></textarea></div>
+						</div>
+						<div class="note">
+							What Haiku is told to do with the words before they are typed. It gets one job and a short
+							leash: if it takes more than eight seconds, says nothing, or comes back with something
+							that is not plausibly the same sentence tidied, you get the words exactly as they were
+							heard. A dictation is never lost to a cleanup.
 						</div>
 					</div>
 

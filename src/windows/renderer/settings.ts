@@ -941,6 +941,8 @@ window.bolSettings.onEvent((event) => {
 				drawDictionary()
 			}
 			$<HTMLInputElement>('ticks').checked = event.config.isTickEnabled
+			$<HTMLInputElement>('tidy').checked = event.config.isTidyEnabled
+			$<HTMLTextAreaElement>('tidy-instruction').value = event.config.tidyInstruction
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
 			for (const id of ['dictation-key', 'dictation-key-2']) {
@@ -1282,6 +1284,12 @@ $<HTMLInputElement>('dictation').addEventListener('change', (e) =>
 )
 $<HTMLInputElement>('ticks').addEventListener('change', (e) =>
 	save({ change: { isTickEnabled: (e.target as HTMLInputElement).checked } }),
+)
+$<HTMLInputElement>('tidy').addEventListener('change', (e) =>
+	save({ change: { isTidyEnabled: (e.target as HTMLInputElement).checked } }),
+)
+$<HTMLTextAreaElement>('tidy-instruction').addEventListener('change', (e) =>
+	save({ change: { tidyInstruction: (e.target as HTMLTextAreaElement).value } }),
 )
 $<HTMLSelectElement>('dictation-key').addEventListener('change', (e) =>
 	save({ change: { dictationKey: (e.target as HTMLSelectElement).value } }),
