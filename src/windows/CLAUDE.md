@@ -31,7 +31,9 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 ```
 
 - `bun run windows` builds and starts it. `--talk` opens the bar, `--say="…"` asks without the microphone,
-  `--quit` stops the running copy; a second instance forwards its arguments to the first.
+  `--task="…"` files one in Tasker, `--quit` stops the running copy; a second instance forwards its
+  arguments to the first. `--task=` is a route chosen by hand (router step 2), which is what the bar's
+  button is too -- so it is the one way to exercise the filing without a microphone.
 - Audio and speech must stay in the renderer: `getUserMedia` and the SAPI voices behind `speechSynthesis`
   only exist there. The speech WebSocket must stay in main: a browser WebSocket cannot set the
   `Authorization` header the endpoint needs.
@@ -122,9 +124,9 @@ the plan and explains why the order is that way round.
   pressing ✓ copies four words rather than running anything.
 - ✕ writes the capture to History tagged `discard`, with its text. A capture happens once, and a cross
   pressed by mistake should not be the one way to lose one. Nothing is copied and nothing is pasted.
-- Task and Memory are drawn on the bar and disabled. They need an endpoint and an instruction set of
-  their own (docs/voice-routing.md phases 5 and 6); drawing them keeps the bar's shape from changing
-  under the user when they land, and a disabled button says "later" where a missing one says nothing.
+- Task goes somewhere now; Memory is still drawn on the bar and disabled. It needs an instruction set of
+  its own (docs/voice-routing.md phase 6); drawing it keeps the bar's shape from changing under the user
+  when it lands, and a disabled button says "later" where a missing one says nothing.
 - Which buttons the bar draws is `config.actionButtons`, sent to the page with the rest of the bar's
   `config`. The page draws whatever arrives, so adding a route later is a config value and a label --
   `ACTION_READY` in hud.ts is the list of the ones that go anywhere yet.
@@ -138,9 +140,15 @@ the plan and explains why the order is that way round.
 - The Tasker token is in `windows.json` like every other setting. It is never logged, never echoed into
   an error, and goes nowhere but the Authorization header -- which is also why the endpoint is one you
   set by hand rather than one that can arrive from anywhere.
-- Herd's `.test` certificate is trusted by both Chromium's `fetch` and `node:https` inside Electron
-  here (measured: both reach `https://tasker.test` and get a 401 rather than a TLS error), so nothing
-  has to be relaxed to talk to a local site.
+- **A request from main goes through `net.fetch`, not Node's `fetch`.** Both reach `https://tasker.test`
+  from a bare Electron (measured: 401 and Valet's own CA, ten out of ten, no TLS error), so nothing has
+  to be relaxed to talk to a local site -- and yet Node's `fetch` inside *Bol's* main process failed
+  every time, in about 120ms, with nothing but the generic "fetch failed". On Electron's own stack, which
+  uses the system certificate store and the system proxy, the same request files a task in under two
+  seconds. The cause of the Node failure was never named; the stack it happened on is gone instead.
+  `whyItFailed` in task.ts walks `error.cause` for the next one, because "fetch failed" on its own
+  cannot tell a name that will not resolve from a port with nothing on it from a chain that will not
+  verify.
 - **Settings can write commands.json, so it is checked against the same schema reading uses**
   (`upsertCommand`, `removeCommand`). A pane that could write a file the reader then refuses would
   take every other command down with it, so the writer parses the draft with `Command`, refuses a

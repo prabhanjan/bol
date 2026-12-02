@@ -1138,7 +1138,7 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 })
 
 /** Puts a request to Bol as if it had been spoken. `--say` uses this, and so will dictation later. */
-function ask({ text }: { text: string }) {
+function ask({ text, chosenAs }: { text: string; chosenAs?: RouteName }) {
 	cancelHide()
 	if (window == null) createWindow()
 	placeWindow()
@@ -1150,7 +1150,16 @@ function ask({ text }: { text: string }) {
 	generation++
 	// Through the router like anything else, so `--say "open hosts"` runs the command rather than asking
 	// Claude to. Typed, so the gates that guard against a stray trigger stay out of the way.
-	const capture: Capture = { text, capturedMs: 0, voicedMs: 0, longestRunMs: 0, startedAs: null, isTyped: true }
+	const capture: Capture = {
+		text,
+		capturedMs: 0,
+		voicedMs: 0,
+		longestRunMs: 0,
+		startedAs: null,
+		// A flag that names the route is a decision, the same as pressing the button: router step 2.
+		chosenAs: chosenAs ?? null,
+		isTyped: true,
+	}
 	const { list: commands } = readCommands()
 	const decision = route({
 		capture,
@@ -1179,11 +1188,19 @@ function ask({ text }: { text: string }) {
 function handleArguments({ argv }: { argv: string[] }) {
 	if (argv.includes('--quit')) return app.quit()
 	if (argv.includes('--settings')) return openSettings()
-	// Chromium reshuffles the command line, putting its own switches among ours, so the text travels
-	// inside the switch rather than after it.
-	const said = argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
-	if (said != null && said !== '') return ask({ text: said })
+	const filed = valueOf({ argv, flag: '--task' })
+	if (filed !== '') return ask({ text: filed, chosenAs: 'task' })
+	const said = valueOf({ argv, flag: '--say' })
+	if (said !== '') return ask({ text: said })
 	void openBar()
+}
+
+/**
+ * The words a flag carries. Chromium reshuffles the command line, putting its own switches among ours, so
+ * the text travels inside the switch (`--say=…`) rather than as the argument after it.
+ */
+function valueOf({ argv, flag }: { argv: string[]; flag: string }): string {
+	return argv.find((argument) => argument.startsWith(`${flag}=`))?.slice(`${flag}=`.length) ?? ''
 }
 
 ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
@@ -1359,8 +1376,11 @@ if (!app.requestSingleInstanceLock()) {
 		warmControl()
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
-		const said = process.argv.find((argument) => argument.startsWith('--say='))?.slice('--say='.length)
-		if (said != null && said !== '') setTimeout(() => ask({ text: said }), 1_500)
+		const filed = valueOf({ argv: process.argv, flag: '--task' })
+		const said = valueOf({ argv: process.argv, flag: '--say' })
+		// The bar has to be up and the brain started before either of them has anywhere to land.
+		if (filed !== '') setTimeout(() => ask({ text: filed, chosenAs: 'task' }), 1_500)
+		else if (said !== '') setTimeout(() => ask({ text: said }), 1_500)
 	})
 	app.on('window-all-closed', () => {}) // the tray keeps Bol alive
 	app.on('will-quit', () => {
