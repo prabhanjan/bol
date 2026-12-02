@@ -109,10 +109,12 @@ async function shoot({ window, name }: { window: BrowserWindow; name: string }) 
 	console.log(`wrote ${file}`)
 }
 
+// A watchdog, not a budget: every shot waits for two frames and then a moment longer, so a run grows
+// with the number of panes. It gave up halfway through them at 60 seconds.
 setTimeout(() => {
 	console.error('preview: gave up waiting')
 	app.exit(1)
-}, 60_000)
+}, 180_000)
 
 void app.whenReady().then(async () => {
 	ipcMain.on('bol:window', () => {})
@@ -365,7 +367,20 @@ void app.whenReady().then(async () => {
 	} satisfies SettingsEvent)
 	settings.show()
 	await wait({ ms: 700 })
-	for (const pane of ['assistant', 'voice', 'listening', 'dictation', 'shortcuts', 'commands', 'actions', 'history', 'memory', 'general']) {
+	const PANES = [
+		'assistant',
+		'voice',
+		'listening',
+		'dictation',
+		'dictionary',
+		'shortcuts',
+		'commands',
+		'actions',
+		'history',
+		'memory',
+		'general',
+	]
+	for (const pane of PANES) {
 		await settings.webContents.executeJavaScript(
 			`document.querySelector('nav button[data-pane="${pane}"]').click()`,
 		)
