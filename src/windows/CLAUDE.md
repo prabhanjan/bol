@@ -7,6 +7,9 @@ main/              the main process: brain-bridge, claude-auth, stt-claude, conf
 main/control.ts    computer use: what to do and where on screen
 main/control-helper.ps1   the only thing that touches the pointer, keyboard and framebuffer
 main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
+main/dictionary.ts what you say, written the way you want it: a list, applied to every transcript
+main/preferred.ts  what words from this app are usually ended with, counted, for a ring on that button
+main/tidy.ts       the optional Haiku pass over a dictation before it is typed (off by default)
 main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json),
                    read and written: the Commands pane edits them rather than handing you the file
 main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
@@ -53,7 +56,29 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 - Because the height follows the content, `#heard` caps at `max-height` and scrolls rather than
   stretching, and `html, body` must not be `height: 100%` -- that would make the page as tall as the
   window it is being measured for, which is a loop.
-- Dictation makes no model call at all, which is the point of it: it costs nothing against the plan.
+- Dictation makes no model call at all, which is the point of it: it costs nothing against the plan --
+  unless the tidy-up pass is on, which is why that is off by default and says so in Settings.
+- **The dictionary goes where the words are assembled, not where they are delivered** (`spokenText()` in
+  main.ts, `spoken()` in dictation.ts). One list behind both, so a correction shows in the bar as you
+  speak and in what dictation types, and the capture, the log and History all read the corrected text.
+  It is one pass, so a replacement is never itself replaced, and each entry carries its own word-edge
+  guards because "c++" has no word edge to demand after it.
+- **The suggested ending is a ring, never a changed default.** preferred.ts counts what captures from each
+  app were ended with and the bar draws a ring round that button: at least three captures, a strict
+  majority, never `dictate` (the shortcut already does that), never a button the bar is not drawing. A
+  route that changed itself because of a counter would be the classifier this document twice refused.
+- **The tidy-up pass has a short leash.** Eight seconds, and an answer less than half or more than twice
+  the length is thrown away with the reason logged: a cleanup that rewrote the sentence is worse than no
+  cleanup, and the words are about to be typed into whatever you were writing. The raw words reach the
+  clipboard first, as always, and the pass runs before the keyboard is handed back -- a model call on the
+  far side of that handoff would leave the bar gone and the words still being rewritten.
+- **The transcript can be clicked and typed in, and that is the one time the bar takes the keyboard.**
+  It is not the old mistake: the microphone is off by then, no paste is pending, and clicking into the
+  text means you have already left the box you were dictating into. The page stops accepting transcripts
+  once editing begins and sends the edited words with the ending; `edited` beats what was heard
+  everywhere, History included. Focusability goes off again when the bar hides, so every capture still
+  starts with a window that cannot take the keyboard. The paste afterwards is pasteTarget's fallback
+  path, which is what it was written for.
 - **"Listening failed: self signed certificate in certificate chain" is antivirus, not Bol.** A product
   with HTTPS inspection (Kaspersky, on this machine) terminates TLS itself and presents its own
   certificate — to *some* connections and not others: a measured run against the speech endpoint had

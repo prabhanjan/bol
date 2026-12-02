@@ -498,6 +498,22 @@ Each one is shippable on its own.
    Herd's `.test` certificate needed nothing relaxed: measured from Electron, both Chromium's `fetch`
    and `node:https` reach `https://tasker.test` and come back 401 rather than failing the handshake.
 
+2.10. **Five of the seven.** ✅ The list under "What else is worth adding" was taken up minus two: *stop
+   on silence* and *undo the last dictation* were not wanted. What landed:
+
+   - **The spoken dictionary** (`main/dictionary.ts`), ranked first and still worth it: the biggest
+     accuracy win for dictation costs no model call at all, because it is a list rather than a
+     judgement. It runs where the words are assembled, so one list serves the bar and dictation both.
+   - **Fix it before it goes.** The transcript is clickable and editable, which is the only time the bar
+     asks for the keyboard. Safe where the old handoff was not: the microphone is off, nothing is
+     pending, and the paste that follows is pasteTarget's fallback case rather than a race.
+   - **The ring on the button you usually press** (`main/preferred.ts`), counted per app from the front
+     window Bol already reads. A hint and never a default, for the reason "What I would not build" gives.
+   - **The tidy-up pass** (`main/tidy.ts`), off by default, Haiku through `claude -p`, with a leash: too
+     slow, too long, too short or nothing back and the words go out exactly as they were heard.
+   - **Two short ticks**, up when the microphone opens and down when it closes, because the bar is at the
+     bottom of the screen and you are looking at the box you are dictating into.
+
 3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
    without the bar needing focus. Together with the task endpoint and the memory formatter behind them,
    which is what would make the choice worth more than two buttons.
