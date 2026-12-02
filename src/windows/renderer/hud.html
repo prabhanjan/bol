@@ -227,6 +227,15 @@
 				color: rgba(255, 255, 255, 0.72);
 			}
 
+			/* Being fixed by hand before it goes: the one thing on the bar that can be selected and typed in. */
+			#heard.is-editing {
+				-webkit-user-select: text;
+				user-select: text;
+				cursor: text;
+				outline: none;
+				box-shadow: 0 2px 0 var(--accent);
+			}
+
 			#heard:empty::before {
 				content: attr(data-placeholder);
 				color: var(--muted);

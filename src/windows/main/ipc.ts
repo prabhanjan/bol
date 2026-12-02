@@ -52,7 +52,17 @@ export type WindowEvent =
 	 * End the capture, and say what for. `dictate` is what the Talk shortcut itself means, and the only
 	 * ending a command phrase gets a say in; the others are buttons on the bar and settle it outright.
 	 */
-	| { type: 'end'; how: 'dictate' | 'copy' | 'ask' | 'task' }
+	| {
+			type: 'end'
+			how: 'dictate' | 'copy' | 'ask' | 'task'
+			/** The words as they stand on the bar, when they were edited by hand there. */
+			text?: string
+		}
+	/**
+	 * The transcript was clicked, or the editing of it finished: the one case where the bar is allowed the
+	 * keyboard, since by then the capture is over and there is no paste racing a focus change.
+	 */
+	| { type: 'edit'; isOn: boolean }
 	/** The cross: keep nothing, but still record that it was said. */
 	| { type: 'cancel' }
 	/** How tall the bar has drawn itself, so the window can be that and no more. */

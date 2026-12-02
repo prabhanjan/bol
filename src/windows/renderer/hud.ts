@@ -32,6 +32,8 @@ const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
 const actions = document.querySelector<HTMLElement>('#actions')!
 
 let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05, isTickEnabled: true }
+/** The transcript has been clicked and is being fixed by hand, so nothing else may write to it. */
+let isEditing = false
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
 let hotkey = ''
 
@@ -61,7 +63,7 @@ function drawActions({ names }: { names: string[] }) {
 		button.textContent = label
 		button.dataset['name'] = name
 		if (name === 'ask' || name === 'task') {
-			button.addEventListener('click', () => send({ event: { type: 'end', how: name } }))
+			button.addEventListener('click', () => end({ how: name }))
 		} else {
 			button.disabled = true
 			button.title = 'Waiting on settings of its own'
@@ -204,6 +206,7 @@ function reset() {
 	reply.textContent = ''
 	reply.classList.remove('is-error')
 	activity.textContent = ''
+	stopEditing()
 	// Last capture's suggestion, which was about the app you were in then.
 	for (const marked of document.querySelectorAll('.is-suggested')) {
 		marked.classList.remove('is-suggested')
@@ -230,6 +233,8 @@ window.bol.onEvent((event) => {
 			void startCapture()
 			break
 		case 'transcript':
+			// Being fixed by hand: the words on the bar are the user's now, not the recognizer's.
+			if (isEditing) break
 			heard.textContent = event.text
 			heard.classList.toggle('is-interim', !event.isFinal)
 			// Follow the words being said, not the ones said a minute ago.
@@ -280,9 +285,49 @@ window.bol.onEvent((event) => {
 	}
 })
 
+/**
+ * Fixing a word before it goes anywhere. Clicking into the transcript is a deliberate act -- you have
+ * already left the box you were dictating into -- so this is the one place the bar asks for the keyboard,
+ * and it asks only once the microphone is off: whatever is said next cannot overwrite what is being typed.
+ *
+ * The capture is over by the time any of this happens, which is what makes it safe. The rule it appears to
+ * break (the bar never takes focus) is about the paste racing a focus change, and there is no paste
+ * pending here; when one does go out, pasteTarget's fallback hands the keyboard back to the window from
+ * trigger time, which is the case it was written for.
+ */
+function startEditing() {
+	if (isEditing || !document.body.classList.contains('state-listening')) return
+	isEditing = true
+	stopCapture()
+	heard.setAttribute('contenteditable', 'plaintext-only')
+	heard.classList.add('is-editing')
+	send({ event: { type: 'edit', isOn: true } })
+}
+
+/** Done fixing, nothing sent: the words stay as edited and the keyboard goes back. */
+function stopEditing() {
+	if (!isEditing) return
+	isEditing = false
+	heard.removeAttribute('contenteditable')
+	heard.classList.remove('is-editing')
+	send({ event: { type: 'edit', isOn: false } })
+}
+
+/** Ending the capture, with the words as they stand -- the edited ones when they were edited. */
+function end({ how }: { how: 'dictate' | 'copy' | 'ask' | 'task' }) {
+	const edited = isEditing ? (heard.textContent ?? '') : null
+	stopEditing()
+	send({ event: { type: 'end', how, ...(edited == null ? {} : { text: edited }) } })
+}
+
 // The bar has no keyboard of its own, so every way out of a capture is a button or the Talk shortcut.
-sendButton.addEventListener('click', () => send({ event: { type: 'end', how: 'copy' } }))
+sendButton.addEventListener('click', () => end({ how: 'copy' }))
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
+heard.addEventListener('click', startEditing)
+// The focus arrives from the host a moment after it is asked for, and the caret with it.
+window.addEventListener('focus', () => {
+	if (isEditing) heard.focus()
+})
 
 /**
  * The window is sized to the bar, not the other way round, so the page has to say how tall it has
@@ -304,10 +349,12 @@ new ResizeObserver(() => reportSize()).observe(bar)
 window.addEventListener('keydown', (keyEvent) => {
 	if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
 		keyEvent.preventDefault()
-		send({ event: { type: 'end', how: 'dictate' } })
+		end({ how: 'dictate' })
 	} else if (keyEvent.key === 'Escape') {
 		keyEvent.preventDefault()
-		send({ event: { type: 'cancel' } })
+		// Mid-edit, Escape means "stop fixing it", not "throw it away": the words were still spoken once.
+		if (isEditing) stopEditing()
+		else send({ event: { type: 'cancel' } })
 	}
 })
 

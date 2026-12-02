@@ -128,6 +128,11 @@ type State = 'idle' | 'listening' | 'thinking' | 'speaking'
 let config: Config = readConfig()
 /** How captures from each app have usually been ended, for the ring on a button (preferred.ts). */
 let choices = readChoices()
+/**
+ * The transcript as it was fixed by hand on the bar. It beats what the recognizer heard, because it is
+ * what the user has just read and corrected -- the one text in Bol that somebody has actually checked.
+ */
+let edited: string | null = null
 let window: BrowserWindow | null = null
 let pill: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
@@ -191,6 +196,8 @@ function cancelHide() {
 function hideBar() {
 	cancelHide()
 	ending = 'dictate'
+	edited = null
+	window?.setFocusable(false)
 	generation++
 	send({ event: { type: 'hide' } })
 	window?.hide()
@@ -667,9 +674,23 @@ async function openBar() {
 	session.start({ token })
 }
 
+/**
+ * The one place the bar is allowed the keyboard: the transcript was clicked, to fix a word before it goes.
+ * Safe where the old focus handoff was not, because the capture is over -- there is no paste waiting on a
+ * focus change, and when one does go out, pasteTarget falls back to the window from trigger time.
+ */
+function setEditable({ isOn }: { isOn: boolean }) {
+	if (window == null) return
+	window.setFocusable(isOn)
+	if (isOn) window.focus()
+	else window.blur()
+	log({ msg: `bar: editing the transcript ${isOn ? 'began' : 'ended'}` })
+}
+
 /** Stop capturing, let the recognizer flush, then do with the words whatever `as` asked for. */
-function submit({ as }: { as: Ending }) {
+function submit({ as, text }: { as: Ending; text?: string }) {
 	if (state !== 'listening') return
+	if (text != null) edited = text
 	ending = as
 	send({ event: { type: 'stopCapture' } })
 	setState({ next: 'thinking' })
@@ -681,7 +702,9 @@ function submit({ as }: { as: Ending }) {
 }
 
 function finishListening() {
-	const text = spokenText()
+	// What was fixed by hand, if anything was; otherwise what was heard.
+	const text = edited ?? spokenText()
+	edited = null
 	const speech = activity?.measure() ?? NO_SPEECH
 	activity = null
 	listening?.cancel()
@@ -856,7 +879,9 @@ async function dictate({ text }: { text: string }) {
  * be the one way to lose one.
  */
 function rememberDropped() {
-	const text = spokenText().trim()
+	// The edited words when there are some: History should hold what was on the bar when the cross was
+	// pressed, not an earlier version of it.
+	const text = (edited ?? spokenText()).trim()
 	if (text === '') return
 	const speech = activity?.measure() ?? NO_SPEECH
 	const capture: Capture = {
@@ -1140,7 +1165,10 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 			placeWindow({ height: message.height })
 			break
 		case 'end':
-			submit({ as: message.how })
+			submit({ as: message.how, text: message.text })
+			break
+		case 'edit':
+			setEditable({ isOn: message.isOn })
 			break
 		case 'cancel':
 			cancel()
