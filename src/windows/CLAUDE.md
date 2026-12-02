@@ -118,7 +118,9 @@ know when touching it:
   virtual keys and could be, if that is ever wanted.
 - **The preview's settings pass is not a check you can rely on.** It hangs partway through the panes on a
   loaded machine, and did so before the Dictionary pane existed (rebuilt from the commit before it, it
-  managed no settings pictures at all). The bar and the pill are reliable. What does answer "did I break
+  managed no settings pictures at all). The hang is `capturePage()` on the settings window, not the page:
+  a throwaway script that drives the same window and only reads from it finishes in seconds, and the same
+  script hangs the moment a `capturePage()` is added to it. So read the page; do not photograph it. The bar and the pill are reliable. What does answer "did I break
   Settings" in seconds is a throwaway Electron script that loads `build/windows/settings.html` with the
   real preload, waits for the page's own `ready` on `bol:settings-input`, and then asks the page what it
   drew (`nav button` count, the ids a change added, any console message above a warning). Write the path

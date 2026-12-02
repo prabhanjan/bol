@@ -330,19 +330,52 @@
 				flex: 1;
 			}
 
-			/* The dictionary: heard on the left, written on the right, both as wide as the row allows. */
-			.row .control.pair {
-				flex: 1;
-				justify-content: stretch;
+			/* The dictionary: one card per word, three to a row where there is room. */
+			.words {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+				gap: 8px;
 			}
 
-			.row .control.pair input[type='text'] {
-				flex: 1;
-				min-width: 0;
+			.words .word {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				min-height: 42px;
+				padding: 8px 12px;
+				text-align: left;
+				font: inherit;
+				color: var(--text);
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: 9px;
+				cursor: pointer;
 			}
 
-			.row .control.pair .arrow {
+			.words .word:hover {
+				border-color: var(--faint);
+			}
+
+			.words .word > svg {
 				flex: none;
+				color: var(--faint);
+			}
+
+			.words .word .text {
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+
+			/* What it was heard as, when anything was: present, and quiet about it. */
+			.words .word .also {
+				margin-left: auto;
+				padding-left: 6px;
+				max-width: 45%;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				font-size: 11px;
 				color: var(--faint);
 			}
 
@@ -1585,21 +1618,24 @@
 				<!-- Shortcuts ───────────────────────────────────────────────── -->
 				<section class="pane" data-pane="dictionary">
 					<div>
-						<div class="group-head"><h2>Heard this, write that</h2></div>
-						<div class="card">
-							<div id="dictionary"></div>
-							<div class="actions">
-								<button class="btn" id="add-word">Add a word</button>
+						<div class="group-head">
+							<h2>Words Bol should know</h2>
+							<div class="trailing">
+								<button class="btn primary" id="add-word">New word</button>
 							</div>
 						</div>
+						<div class="card" id="word-editor" hidden></div>
+						<div class="words" id="dictionary"></div>
 						<div class="note">
-							Applied to everything Bol hears before anything else looks at it, so the bar shows the
-							corrected words as you speak and dictation types them. Case is ignored and only whole
-							words match, so <code>cat</code> leaves <code>category</code> alone. What gets written is
-							exactly what you type on the right, capitals and all. A longer phrase wins over a shorter
-							one — <code>claude code</code> and <code>claude</code> can both be in the list — and a
-							replacement is never itself replaced. Leave the right-hand box empty to drop a word
-							entirely. No model call: it is a list, not a judgement.
+							Names, products, anything a recognizer has never met. Each word does two jobs: it is sent
+							to the speech engine before you talk, so it stops guessing — and it is applied to the
+							transcript afterwards, so the spelling and capitals come out as you typed them here.
+							Click a word to add what it has been <b>heard as</b> instead; that only helps once the
+							engine has written something, which is why it is worth filling in only when you have seen
+							it happen. Case is ignored and only whole words match, so <code>cat</code> leaves
+							<code>category</code> alone, and a longer phrase wins over a shorter one —
+							<code>claude code</code> and <code>claude</code> can both be here. No model call either
+							way: it is a list, not a judgement.
 						</div>
 					</div>
 				</section>

@@ -798,59 +798,143 @@ function drawCommands() {
 	}
 }
 
-// The dictionary ───────────────────────────────────────────
-
-/** The list as this pane is editing it, including a blank row just added. */
-let dictionary: { from: string; to: string }[] = []
+// The dictionary ──────────────────────────────────────────────────────────────
 
 /**
- * A row with nothing on the left corrects nothing, so it is not worth saving -- but it stays on screen,
- * because it is the row you are about to type into. The right-hand box may be empty on purpose: that is
- * how a word gets dropped rather than replaced.
+ * One word Bol should know, as this pane thinks of it: the word itself, and anything the recognizer has
+ * actually been heard to write instead of it. The config keeps pairs (dictionary.ts), but a pair is the
+ * mechanism rather than the thing. What a person has is a list of words -- and the word is also what is
+ * sent to the recognizer as a key term, so that it stops guessing in the first place (stt-claude.ts),
+ * which is the half that no correction afterwards can do.
  */
-function saveDictionary() {
-	save({ change: { dictionary: dictionary.filter((entry) => entry.from.trim() !== '') } })
+type Word = { word: string; heard: string[] }
+
+let words: Word[] = []
+/** The word being edited; `at` is null for one that is not in the list yet. */
+let editingWord: { at: number | null; draft: Word } | null = null
+
+/** Pairs read as words: a word maps to itself, and every other `from` is something it was heard as. */
+function wordsFrom({ entries }: { entries: { from: string; to: string }[] }): Word[] {
+	const byWord = new Map<string, Word>()
+	for (const entry of entries) {
+		const found = byWord.get(entry.to) ?? { word: entry.to, heard: [] }
+		if (entry.from.trim().toLowerCase() !== entry.to.trim().toLowerCase()) found.heard.push(entry.from)
+		byWord.set(entry.to, found)
+	}
+	return [...byWord.values()]
+}
+
+/** Words written back as pairs: the self-map is what fixes capitals, and each mishearing points at it. */
+function entriesFrom({ list }: { list: Word[] }): { from: string; to: string }[] {
+	const entries: { from: string; to: string }[] = []
+	for (const one of list) {
+		const word = one.word.trim()
+		if (word === '') continue
+		entries.push({ from: word.toLowerCase(), to: word })
+		for (const heard of one.heard) {
+			const from = heard.trim().toLowerCase()
+			if (from === '' || from === word.toLowerCase()) continue
+			entries.push({ from, to: word })
+		}
+	}
+	return entries
+}
+
+function saveWords() {
+	save({ change: { dictionary: entriesFrom({ list: words }) } })
+}
+
+/**
+ * The form for one word. It reads and writes `editingWord.draft` in place, like the command editor, so a
+ * redraw never takes what has been typed into it.
+ */
+function wordForm({ state }: { state: { at: number | null; draft: Word } }): HTMLElement {
+	const draft = state.draft
+	const form = element({ tag: 'div', className: 'editor' })
+	const box = textBox({
+		value: draft.word,
+		placeholder: 'Reyansh',
+		onInput: (text) => {
+			draft.word = text
+		},
+	})
+	form.append(field({ label: 'Word, spelled the way you want it written', control: box }))
+
+	const heard = element({ tag: 'textarea' })
+	heard.spellcheck = false
+	heard.value = draft.heard.join('\n')
+	heard.addEventListener('input', () => {
+		draft.heard = heard.value
+			.split('\n')
+			.map((line) => line.trim())
+			.filter((line) => line !== '')
+	})
+	form.append(field({ label: 'Also heard as — one per line, and only what it has really written', control: heard }))
+
+	const actions = element({ tag: 'div', className: 'form-actions' })
+	const keep = element({ tag: 'button', className: 'btn primary', text: 'Save' })
+	keep.addEventListener('click', () => {
+		if (draft.word.trim() === '') return
+		if (state.at == null) words.push(draft)
+		else words[state.at] = draft
+		editingWord = null
+		saveWords()
+		drawDictionary()
+	})
+	const cancel = element({ tag: 'button', className: 'btn', text: 'Cancel' })
+	cancel.addEventListener('click', () => {
+		editingWord = null
+		drawDictionary()
+	})
+	actions.append(keep, cancel)
+	if (state.at != null) {
+		const at = state.at
+		const remove = element({ tag: 'button', className: 'btn spacer', text: 'Remove' })
+		remove.addEventListener('click', () => {
+			words.splice(at, 1)
+			editingWord = null
+			saveWords()
+			drawDictionary()
+		})
+		actions.append(remove)
+	}
+	form.append(actions)
+	// Straight into the box: nobody opens this without a word in mind.
+	setTimeout(() => box.focus(), 0)
+	return form
+}
+
+function wordCard({ one, at }: { one: Word; at: number }): HTMLElement {
+	const card = element({ tag: 'button', className: 'word' })
+	card.type = 'button'
+	card.append(icon({ name: 'note' }), element({ tag: 'span', className: 'text', text: one.word }))
+	if (one.heard.length > 0) {
+		card.append(element({ tag: 'span', className: 'also', text: one.heard.join(', ') }))
+		card.title = `Also heard as ${one.heard.join(', ')}`
+	}
+	card.addEventListener('click', () => {
+		// A copy, so Cancel leaves the word as it was.
+		editingWord = { at, draft: { word: one.word, heard: [...one.heard] } }
+		drawDictionary()
+	})
+	return card
 }
 
 function drawDictionary() {
-	const card = $('dictionary')
-	card.textContent = ''
-	if (dictionary.length === 0) {
-		card.append(emptyNote({ text: 'No words yet. Add one, then say it.' }))
+	const editor = $('word-editor')
+	editor.textContent = ''
+	editor.hidden = editingWord == null
+	if (editingWord != null) editor.append(wordForm({ state: editingWord }))
+	const grid = $('dictionary')
+	grid.textContent = ''
+	if (words.length === 0 && editingWord == null) {
+		grid.append(emptyNote({ text: 'No words yet. Add one, then say it.' }))
 		return
 	}
-	dictionary.forEach((entry, at) => {
-		const row = element({ tag: 'div', className: 'row' })
-		const control = element({ tag: 'div', className: 'control pair' })
-		// Typed into the entry as you go, written to the file on change: a save per keystroke would rewrite
-		// windows.json a dozen times for one word.
-		const heard = textBox({
-			value: entry.from,
-			placeholder: 'what it hears',
-			onInput: (text) => {
-				entry.from = text
-			},
-		})
-		heard.addEventListener('change', saveDictionary)
-		const written = textBox({
-			value: entry.to,
-			placeholder: 'what to write',
-			onInput: (text) => {
-				entry.to = text
-			},
-		})
-		written.addEventListener('change', saveDictionary)
-		const remove = element({ tag: 'button', className: 'icon' })
-		remove.title = 'Remove'
-		remove.append(icon({ name: 'trash' }))
-		remove.addEventListener('click', () => {
-			dictionary.splice(at, 1)
-			saveDictionary()
-			drawDictionary()
-		})
-		control.append(heard, element({ tag: 'span', className: 'arrow', text: '→' }), written, remove)
-		row.append(control)
-		card.append(row)
+	words.forEach((one, at) => {
+		// The one being edited is the form above, not a card as well.
+		if (editingWord?.at === at) return
+		grid.append(wordCard({ one, at }))
 	})
 }
 
@@ -935,9 +1019,8 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('task-endpoint').value = event.config.taskEndpoint ?? ''
 			$<HTMLInputElement>('task-token').value = event.config.taskToken ?? ''
 			$<HTMLTextAreaElement>('memory-instruction').value = event.config.memoryInstruction
-			const kept = JSON.stringify(dictionary.filter((entry) => entry.from.trim() !== ''))
-			if (JSON.stringify(event.config.dictionary) !== kept) {
-				dictionary = event.config.dictionary.map((entry) => ({ ...entry }))
+			if (editingWord == null && JSON.stringify(event.config.dictionary) !== JSON.stringify(entriesFrom({ list: words }))) {
+				words = wordsFrom({ entries: event.config.dictionary })
 				drawDictionary()
 			}
 			$<HTMLInputElement>('ticks').checked = event.config.isTickEnabled
@@ -1400,11 +1483,8 @@ $<HTMLButtonElement>('prompt-apply').addEventListener('click', () =>
 
 $<HTMLButtonElement>('refresh-commands').addEventListener('click', () => send({ input: { type: 'commands' } }))
 $<HTMLButtonElement>('add-word').addEventListener('click', () => {
-	dictionary.push({ from: '', to: '' })
+	editingWord = { at: null, draft: { word: '', heard: [] } }
 	drawDictionary()
-	// Straight into the new box: nobody presses Add without a word in mind.
-	const boxes = $('dictionary').querySelectorAll<HTMLInputElement>('input[type="text"]')
-	boxes[boxes.length - 2]?.focus()
 })
 $<HTMLButtonElement>('add-command').addEventListener('click', () => {
 	armedCommand = null
