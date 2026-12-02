@@ -38,6 +38,7 @@ import {
 	type Command,
 } from './commands'
 import { deliverText } from './deliver'
+import { correct } from './dictionary'
 import { route, type Capture, type Decision, type RouteName } from './router'
 import { NO_SPEECH, VoiceActivity } from './voice-activity'
 import { Control, type ControlAction, type Front } from './control'
@@ -577,10 +578,13 @@ async function readFront({ ms }: { ms?: number } = {}): Promise<Front | null> {
 }
 
 function spokenText(): string {
-	return [heard.final, heard.interim]
+	const said = [heard.final, heard.interim]
 		.filter((part) => part !== '')
 		.join(' ')
 		.trim()
+	// Through the dictionary here, which is the one place the bar's words are assembled: the transcript on
+	// screen, the capture, the log and whatever route it takes all read the corrected text.
+	return correct({ text: said, entries: config.dictionary })
 }
 
 /**

@@ -71,6 +71,13 @@ export const Config = z.object({
 	minimumVoicedMs: z.number().min(0).max(5_000).default(150),
 	/** Speech arrives in runs. A click, a knock or a cough does not. */
 	minimumRunMs: z.number().min(0).max(2_000).default(120),
+	/**
+	 * What you say, written the way you want it written (dictionary.ts): applied to every transcript
+	 * before anything else sees it, so a correction shows in the bar as you speak and in what dictation
+	 * types. It is a list rather than a judgement -- no recognizer can know that "tech shoe" is a company
+	 * -- which is why it is yours to keep and costs nothing to apply.
+	 */
+	dictionary: z.array(z.object({ from: z.string(), to: z.string() })).default([]),
 })
 export type Config = z.infer<typeof Config>
 

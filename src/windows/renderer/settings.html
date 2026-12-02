@@ -330,6 +330,22 @@
 				flex: 1;
 			}
 
+			/* The dictionary: heard on the left, written on the right, both as wide as the row allows. */
+			.row .control.pair {
+				flex: 1;
+				justify-content: stretch;
+			}
+
+			.row .control.pair input[type='text'] {
+				flex: 1;
+				min-width: 0;
+			}
+
+			.row .control.pair .arrow {
+				flex: none;
+				color: var(--faint);
+			}
+
 			/* The engine banner at the top of the Assistant pane. */
 			.banner {
 				display: flex;
@@ -1098,6 +1114,9 @@
 				<button data-pane="dictation">
 					<svg><use href="#i-cursor" /></svg>Dictation
 				</button>
+				<button data-pane="dictionary">
+					<svg><use href="#i-doc" /></svg>Dictionary
+				</button>
 				<button data-pane="shortcuts">
 					<svg><use href="#i-keyboard" /></svg>Shortcuts
 				</button>
@@ -1526,6 +1545,27 @@
 
 				<!-- Memory ─────────────────────────────────────────────────────── -->
 				<!-- Shortcuts ───────────────────────────────────────────────── -->
+				<section class="pane" data-pane="dictionary">
+					<div>
+						<div class="group-head"><h2>Heard this, write that</h2></div>
+						<div class="card">
+							<div id="dictionary"></div>
+							<div class="actions">
+								<button class="btn" id="add-word">Add a word</button>
+							</div>
+						</div>
+						<div class="note">
+							Applied to everything Bol hears before anything else looks at it, so the bar shows the
+							corrected words as you speak and dictation types them. Case is ignored and only whole
+							words match, so <code>cat</code> leaves <code>category</code> alone. What gets written is
+							exactly what you type on the right, capitals and all. A longer phrase wins over a shorter
+							one — <code>claude code</code> and <code>claude</code> can both be in the list — and a
+							replacement is never itself replaced. Leave the right-hand box empty to drop a word
+							entirely. No model call: it is a list, not a judgement.
+						</div>
+					</div>
+				</section>
+
 				<section class="pane" data-pane="shortcuts">
 					<div>
 						<div class="group-head"><h2>Anywhere on Windows</h2></div>

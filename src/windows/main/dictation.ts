@@ -14,6 +14,7 @@ import { accessToken, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, type Config } from './config'
 import type { Control } from './control'
 import { deliverText } from './deliver'
+import { correct } from './dictionary'
 import { HERE } from './here'
 import { DICTATION_KEYS } from './keys'
 import { log } from './log'
@@ -148,10 +149,13 @@ export class Dictation {
 	}
 
 	private spoken(): string {
-		return [this.heard.final, this.heard.interim]
+		const said = [this.heard.final, this.heard.interim]
 			.filter((part) => part !== '')
 			.join(' ')
 			.trim()
+		// The same list the bar uses, applied where the words are assembled rather than where they are
+		// delivered, so the pill shows what will actually be typed.
+		return correct({ text: said, entries: this.options.config().dictionary })
 	}
 
 	/** The key turned out to be part of a shortcut: throw the utterance away without typing anything. */

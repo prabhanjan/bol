@@ -798,6 +798,62 @@ function drawCommands() {
 	}
 }
 
+// The dictionary ───────────────────────────────────────────
+
+/** The list as this pane is editing it, including a blank row just added. */
+let dictionary: { from: string; to: string }[] = []
+
+/**
+ * A row with nothing on the left corrects nothing, so it is not worth saving -- but it stays on screen,
+ * because it is the row you are about to type into. The right-hand box may be empty on purpose: that is
+ * how a word gets dropped rather than replaced.
+ */
+function saveDictionary() {
+	save({ change: { dictionary: dictionary.filter((entry) => entry.from.trim() !== '') } })
+}
+
+function drawDictionary() {
+	const card = $('dictionary')
+	card.textContent = ''
+	if (dictionary.length === 0) {
+		card.append(emptyNote({ text: 'No words yet. Add one, then say it.' }))
+		return
+	}
+	dictionary.forEach((entry, at) => {
+		const row = element({ tag: 'div', className: 'row' })
+		const control = element({ tag: 'div', className: 'control pair' })
+		// Typed into the entry as you go, written to the file on change: a save per keystroke would rewrite
+		// windows.json a dozen times for one word.
+		const heard = textBox({
+			value: entry.from,
+			placeholder: 'what it hears',
+			onInput: (text) => {
+				entry.from = text
+			},
+		})
+		heard.addEventListener('change', saveDictionary)
+		const written = textBox({
+			value: entry.to,
+			placeholder: 'what to write',
+			onInput: (text) => {
+				entry.to = text
+			},
+		})
+		written.addEventListener('change', saveDictionary)
+		const remove = element({ tag: 'button', className: 'icon' })
+		remove.title = 'Remove'
+		remove.append(icon({ name: 'trash' }))
+		remove.addEventListener('click', () => {
+			dictionary.splice(at, 1)
+			saveDictionary()
+			drawDictionary()
+		})
+		control.append(heard, element({ tag: 'span', className: 'arrow', text: '→' }), written, remove)
+		row.append(control)
+		card.append(row)
+	})
+}
+
 function drawSkills() {
 	const card = $('skills')
 	card.textContent = ''
@@ -879,6 +935,11 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('task-endpoint').value = event.config.taskEndpoint ?? ''
 			$<HTMLInputElement>('task-token').value = event.config.taskToken ?? ''
 			$<HTMLTextAreaElement>('memory-instruction').value = event.config.memoryInstruction
+			const kept = JSON.stringify(dictionary.filter((entry) => entry.from.trim() !== ''))
+			if (JSON.stringify(event.config.dictionary) !== kept) {
+				dictionary = event.config.dictionary.map((entry) => ({ ...entry }))
+				drawDictionary()
+			}
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
 			for (const id of ['dictation-key', 'dictation-key-2']) {
@@ -1326,6 +1387,13 @@ $<HTMLButtonElement>('prompt-apply').addEventListener('click', () =>
 )
 
 $<HTMLButtonElement>('refresh-commands').addEventListener('click', () => send({ input: { type: 'commands' } }))
+$<HTMLButtonElement>('add-word').addEventListener('click', () => {
+	dictionary.push({ from: '', to: '' })
+	drawDictionary()
+	// Straight into the new box: nobody presses Add without a word in mind.
+	const boxes = $('dictionary').querySelectorAll<HTMLInputElement>('input[type="text"]')
+	boxes[boxes.length - 2]?.focus()
+})
 $<HTMLButtonElement>('add-command').addEventListener('click', () => {
 	armedCommand = null
 	editing = { was: null, draft: blankCommand() }
