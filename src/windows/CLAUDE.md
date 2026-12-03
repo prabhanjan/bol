@@ -275,15 +275,22 @@ the plan and explains why the order is that way round.
 - A dictation logs where it aimed and, when they differ, where the keyboard actually was a moment later
   (`paste target:` / `paste landing:`). A paste that goes nowhere looks identical to one that works from
   inside Bol, so these two lines are the only way to tell them apart afterwards.
-- **Being in front when the capture ends does not mean still being in front 120ms later, and `aimAt` is
-  what does something about it.** Hiding the bar makes Windows reassign the focus, and a desk with
-  always-on-top overlays on it -- a launcher, another dictation app's status window, the shell -- can have
-  one of those win the gap. Bol used to notice, log `not the target`, and press Ctrl+V anyway: the words
-  went into a launcher or into nothing, the box stayed empty, and the log said `dictated:` either way.
-  Now the mismatch costs one `activate` and one more settle, and if the target still does not have the
-  keyboard nothing is pressed at all -- the words are on the clipboard and the bar says so. One re-aim,
-  not a loop: a second would be a fight with whatever keeps taking the focus, and the clipboard is the
-  better answer to a fight.
+- **The bar stays up until the words have landed. Hiding it first was what lost them.** A window going
+  away makes Windows pick a new foreground, and on a desk with always-on-top overlays -- a launcher,
+  another dictation app's status window, the shell itself -- the one it picks is not always the one you
+  were typing in. Bol cannot take it back either: `SetForegroundWindow` is refused to a process that is
+  not already in front, which is what `Windows would not go back to` in the log means. So the fix is not
+  to fight for the focus but never to give it up: paste, then hide. The bar takes no focus and, by the
+  time a capture is being delivered, holds no key that can appear in typed text, so its being on screen
+  costs the paste nothing.
+- `aimAt` is the safety net behind that, for the handover case where Bol did have to call `activate`. It
+  checks that the keyboard is where it was aimed, tries once to put it back, and if that fails presses
+  nothing at all -- the words are on the clipboard and the bar says so. One re-aim, not a loop: a second
+  would be a fight with whatever keeps taking the focus, and the clipboard is the better answer to a
+  fight. Bol used to notice the mismatch, log it, and press Ctrl+V regardless, which is how four
+  dictations in a row went into a launcher with `dictated:` logged for every one of them.
+- The settle is only paid on a handover. A window that never lost the keyboard needs no time to get it
+  back, and waiting anyway cost every dictation an eighth of a second for nothing.
 - `dictated:` means the keystroke was sent, never that it arrived somewhere useful. Read the
   `paste landing:` lines above it before believing a dictation worked.
 - The clipboard is written before anything is pressed, every time (`deliver.ts`). A paste can fail for

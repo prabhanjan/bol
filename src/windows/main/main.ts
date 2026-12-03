@@ -969,34 +969,39 @@ async function dictate({ text }: { text: string }) {
 	wasInFront = null
 	// Nothing to hand back if you are already standing there.
 	const isBack = isAlreadyFront || (target != null && (await control.activate({ window: target.window })))
+	// The bar stays up until the words have landed, deliberately. Hiding it first was what lost them: a
+	// window going away makes Windows pick a new foreground, and on a desk with always-on-top overlays the
+	// one it picks is not always the one you were typing in. Bol cannot take the focus back either --
+	// SetForegroundWindow is refused to a process that is not already in front -- so the only reliable
+	// answer is not to give it up. The bar takes no focus and holds no key that can appear in typed text
+	// by now, so it costs the paste nothing to still be on screen.
 	log({
 		msg: `paste target: ${describeWindow({ front: target })}, ${
 			isAlreadyFront ? 'already in front' : `handed back: ${isBack}`
 		}`,
 	})
-	hideBar()
 	if (!isBack) {
 		// Nothing to paste into: Windows refused, or the bar was opened with nothing else in front.
+		hideBar()
 		log({ msg: `dictated to the clipboard: ${words}` })
 		return
 	}
 	try {
-		await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
+		// Only a handover needs settling. A window that never lost the keyboard needs no time to get it back,
+		// and the wait was costing every dictation an eighth of a second for nothing.
+		if (!isAlreadyFront) await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
 		if (!(await aimAt({ target }))) {
 			// Said, not just logged: a paste that goes nowhere looks exactly like one that worked, and the
 			// words are on the clipboard either way, so the only thing missing is being told.
-			window?.showInactive()
-			syncBarKeys()
 			send({ event: { type: 'error', message: 'Bol could not get back to that window. It is on the clipboard.' } })
 			hideBarSoon()
 			return
 		}
 		await deliverText({ text: words, control, delivery: config.dictationDelivery, keepsClipboard: true })
 		log({ msg: `dictated: ${words}` })
+		hideBar()
 	} catch (e) {
 		log({ msg: `bar: could not paste (${e})` })
-		window?.showInactive()
-		syncBarKeys()
 		send({ event: { type: 'error', message: 'Bol could not paste that. It is on the clipboard.' } })
 		hideBarSoon()
 	}
