@@ -5,7 +5,7 @@
 #   bun run build:portable
 #
 # Two artifacts, because Bol is a tray app rather than something you open and close:
-#   Bol-portable.exe  one file, extracts itself to %TEMP% and runs -- the thing to copy to a USB stick
+#   bol.exe  one file, extracts itself to %TEMP% and runs -- the thing to copy to a USB stick
 #   Bol-<version>-win.zip  unpack once, run Bol.exe -- no extraction per launch, so this is the one to
 #                          use if Bol starts with you at login
 #
@@ -67,7 +67,9 @@ win:
 portable:
   # No ${version} in the name: one stable path, so a shortcut or a Bol voice command that points here
   # keeps working across a version bump instead of aiming at a file the next build no longer writes.
-  artifactName: Bol-portable.exe
+  # Not "portable" either -- what you double-click is just Bol, and the name is what ends up on a
+  # taskbar, in a shortcut and in whatever the user types to find it.
+  artifactName: bol.exe
   unicode: true
   # Unpack into a folder of this launch's own. The default is ONE folder per build, which the launcher
   # wipes on every start and exit -- and Bol is left running, so opening the exe a second time would

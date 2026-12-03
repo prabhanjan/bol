@@ -38,7 +38,7 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   arguments to the first. `--task=` is a route chosen by hand (router step 2), which is what the bar's
   button is too -- so it is the one way to exercise the filing without a microphone.
 - `bun run build:portable` packages it (electron-builder.yml at the repo root), writing two things into
-  `build/release`: `Bol-portable.exe`, one file that extracts itself to %TEMP% on every launch, and
+  `build/release`: `bol.exe`, one file that extracts itself to %TEMP% on every launch, and
   `Bol-<version>-win.zip`, which you unpack once and run from. Bol is a tray app you leave running, so
   the zip is the better of the two unless you actually want one file to carry about; the portable exe
   pays its extraction every single time it starts.
