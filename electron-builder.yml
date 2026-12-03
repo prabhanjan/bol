@@ -1,0 +1,75 @@
+# Packaging Bol for Windows. The repo runs it with `bun run windows`, which is Electron pointed at
+# build/windows; this turns that same folder into something you can hand to a machine that has neither
+# Bun nor a checkout.
+#
+#   bun run build:portable
+#
+# Two artifacts, because Bol is a tray app rather than something you open and close:
+#   Bol-portable.exe  one file, extracts itself to %TEMP% and runs -- the thing to copy to a USB stick
+#   Bol-<version>-win.zip  unpack once, run Bol.exe -- no extraction per launch, so this is the one to
+#                          use if Bol starts with you at login
+#
+# What Bol still needs from the machine it runs on: Claude Code on PATH, logged in (the host reads
+# ~/.claude/.credentials.json, never an API key). Its own settings stay in ~/.bol, not beside the exe,
+# so the portable copy and an unpacked one share everything and nothing is lost by moving between them.
+
+appId: com.prabh.bol
+productName: Bol
+directories:
+  output: build/release
+  # Not the default `build/`: that is where the bundler writes, and electron-builder would read its own
+  # inputs out of its own output.
+  buildResources: assets/windows
+
+# No asar. The host spawns three PowerShell scripts by path -- control-helper.ps1, dictation-hotkey.ps1
+# and mouse-hotkey.ps1 -- and powershell.exe cannot read inside an archive, so asar would mean teaching
+# every one of those call sites to rewrite app.asar into app.asar.unpacked. A folder of real files costs
+# a few milliseconds of startup and keeps here.ts true as written.
+asar: false
+
+# build/windows IS the app. here.ts takes HERE from app.getAppPath() and expects hud.html, the preloads
+# and the .ps1 helpers to sit beside main.cjs, so the folder is flattened into the app root rather than
+# nested under it. ROOT is then two levels up from HERE, which lands on the install folder -- which is
+# where the two blocks below put the brain and the tray icon, at the paths brain-bridge.ts and main.ts
+# already read today. Nothing in src/ had to change to be packaged.
+files:
+  - from: build/windows
+    to: .
+  # Naming `files` at all replaces the default set, and the default is what used to bring the app root's
+  # package.json along -- without which electron-builder packs everything and then refuses the result.
+  - package.json
+  # And nothing else. ws is bundled into main.cjs and the brain is one compiled executable, so the app
+  # reads no node_modules at runtime; left in, they are 341 MB of the agent SDK, its own claude.exe
+  # included, shipped to be ignored.
+  - '!node_modules/**/*'
+
+# package.json's own entry stays as the repo wants it; the packaged copy gets the flattened one.
+extraMetadata:
+  main: main.cjs
+
+# <install>/resources/brain/bol-brain.exe -- the second candidate resolveCommand() in brain-bridge.ts
+# already tries, after the build/brain path it uses from a checkout.
+extraResources:
+  - from: build/brain/bol-brain.exe
+    to: brain/bol-brain.exe
+
+# <install>/assets/windows/tray.png -- join(ROOT, 'assets', 'windows', 'tray.png') in main.ts.
+extraFiles:
+  - from: assets/windows/tray.png
+    to: assets/windows/tray.png
+
+win:
+  target:
+    - portable
+    - zip
+  icon: assets/windows/icon.png
+
+portable:
+  # No ${version} in the name: one stable path, so a shortcut or a Bol voice command that points here
+  # keeps working across a version bump instead of aiming at a file the next build no longer writes.
+  artifactName: Bol-portable.exe
+  unicode: true
+  # Unpack into a folder of this launch's own. The default is ONE folder per build, which the launcher
+  # wipes on every start and exit -- and Bol is left running, so opening the exe a second time would
+  # delete the running copy's files out from under it.
+  unpackDirName: true

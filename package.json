@@ -8,8 +8,9 @@
 		"test": "bun test src/windows",
 		"typecheck": "bun check src/typescript/index.ts src/windows/main/main.ts src/windows/renderer/hud.ts src/windows/renderer/settings.ts src/windows/preview.ts",
 		"build:brain": "bun build src/typescript/index.ts --compile --minify --target=bun-windows-x64 --outfile build/brain/bol-brain.exe",
-		"build:icon": "node assets/windows/make-tray-icon.mjs assets/windows/tray.png",
+		"build:icon": "node assets/windows/make-tray-icon.mjs assets/windows/tray.png assets/windows/icon.png",
 		"build:windows": "bun run build:icon && bun run src/windows/build.ts",
+		"build:portable": "bun run build:brain && bun run build:windows && electron-builder --config electron-builder.yml",
 		"windows": "bun run build:windows && electron build/windows/main.cjs",
 		"preview:windows": "bun run build:windows && electron build/windows/preview.cjs",
 		"check:windows": "bun run src/windows/check.ts",
@@ -20,6 +21,7 @@
 		"@types/bun": "1.4.4",
 		"@types/ws": "8.18.2",
 		"electron": "45.4.1",
+		"electron-builder": "26.18.0",
 		"ws": "8.23.0"
 	},
 	"peerDependencies": {
@@ -31,5 +33,7 @@
 	},
 	"trustedDependencies": [
 		"electron"
-	]
+	],
+	"description": "Bol: talk to your machine. The Windows host for Bol's brain.",
+	"author": "Prabhanjan Panigrahi"
 }

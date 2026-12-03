@@ -37,6 +37,32 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   `--task="…"` files one in Tasker, `--quit` stops the running copy; a second instance forwards its
   arguments to the first. `--task=` is a route chosen by hand (router step 2), which is what the bar's
   button is too -- so it is the one way to exercise the filing without a microphone.
+- `bun run build:portable` packages it (electron-builder.yml at the repo root), writing two things into
+  `build/release`: `Bol-portable.exe`, one file that extracts itself to %TEMP% on every launch, and
+  `Bol-<version>-win.zip`, which you unpack once and run from. Bol is a tray app you leave running, so
+  the zip is the better of the two unless you actually want one file to carry about; the portable exe
+  pays its extraction every single time it starts.
+- **Nothing under `src/` had to change to be packaged, and that is not luck.** `here.ts` already takes
+  everything from `app.getAppPath()`, `resolveCommand` in brain-bridge.ts already tried
+  `resources/brain/bol-brain.exe` before falling back to Bun and the source, and `bolVersion()` already
+  branched on `app.isPackaged`. The config's whole job is to put files where that code looks:
+  `build/windows` flattened into the app root so `HERE` lands on it, the brain and the tray icon beside
+  the install folder so `ROOT` does.
+- **No asar.** Three PowerShell helpers are spawned by path and `powershell.exe` cannot read inside an
+  archive, so asar would mean teaching every one of those call sites to rewrite `app.asar` into
+  `app.asar.unpacked` -- real complexity in the app, to save a few milliseconds of startup.
+- **`ws` is bundled into main.cjs now rather than left external**, and that was a live bug rather than a
+  packaging preference: it sat in devDependencies while the built main process required it at runtime.
+  A checkout never notices, because the dev tree has it either way; a package would have started
+  perfectly and then died the first time anyone spoke. Bundled, the packaged app reads no `node_modules`
+  at all, which is also 341 MB of the agent SDK -- its own claude.exe included -- not shipped.
+- `unpackDirName: true` on the portable target. The default is one temp folder per build, which the
+  launcher wipes on every start and exit, so opening the exe a second time deletes the running copy's
+  files underneath it.
+- The app icon is rendered at build time like the tray icon and from the same geometry
+  (`make-tray-icon.mjs` writes both): 256px on the bar's own `--surface`, because the tray icon is white
+  on nothing and would vanish against Explorer. The tray icon itself stays 32px and hard-edged -- it is
+  shown at one size on a dark strip, and anti-aliasing only muddies it.
 - Audio and speech must stay in the renderer: `getUserMedia` and the SAPI voices behind `speechSynthesis`
   only exist there. The speech WebSocket must stay in main: a browser WebSocket cannot set the
   `Authorization` header the endpoint needs.
@@ -240,6 +266,7 @@ Two Windows traps, both found the hard way, both now guarded:
   `"C:\bin"` parses to a backspace and "in". `commands.ts` rejects control characters in a path or a
   command line and says so, because the alternative is a command that silently does nothing.
 
-Not built yet: the threads window, onboarding, and packaging into an installer. Settings leaves out what
+Not built yet: the threads window, onboarding, and an installer -- `bun run build:portable` packages
+Bol, it does not install it: no Start menu entry and no file associations. Settings leaves out what
 Windows has no equivalent for (the Mac permission rows) and what the host cannot do yet: follow-up
 listening, double-tap dictation lock, ducking other apps' audio, and the updater.

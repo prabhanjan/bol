@@ -4,7 +4,9 @@
 //
 //   bun run build:windows
 //
-// Electron and ws stay outside the bundle: Electron brings its own, and ws is a plain dependency.
+// Only Electron stays outside the bundle, because Electron brings its own. ws goes in: it was marked
+// external while living in devDependencies, which a checkout never notices and a packaged build would
+// have died on the first word spoken. Bundled, build/windows needs no node_modules beside it at all.
 
 import { cp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -35,7 +37,7 @@ await build({
 		'src/windows/preview.ts',
 		'src/windows/control-check.ts',
 	],
-	options: { target: 'node', format: 'cjs', naming: '[name].cjs', external: ['electron', 'ws'] },
+	options: { target: 'node', format: 'cjs', naming: '[name].cjs', external: ['electron'] },
 })
 await build({
 	entrypoints: ['src/windows/renderer/hud.ts', 'src/windows/renderer/pill.ts', 'src/windows/renderer/settings.ts'],
