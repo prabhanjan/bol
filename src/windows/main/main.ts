@@ -337,7 +337,12 @@ function placeWindow({ height, follow }: { height?: number; follow?: boolean } =
 	if (window == null) return
 	if (follow === true || barWork == null) {
 		barWork = cursorWork()
-		log({ msg: `bar: opening on the screen at ${barWork.x},${barWork.y} (${barWork.width}x${barWork.height})` })
+		// Only a real opening is worth a line. The hidden page reports its size once at launch, long before
+		// anyone has asked for a bar, and a log that said "opening" for that would mislead the one person
+		// who ever reads it: someone working out why the bar came up on the wrong screen.
+		if (follow === true) {
+			log({ msg: `bar: opening on the screen at ${barWork.x},${barWork.y} (${barWork.width}x${barWork.height})` })
+		}
 	}
 	const work = barWork
 	const asked = Math.round(height ?? window.getSize()[1] ?? MIN_BAR_HEIGHT)
