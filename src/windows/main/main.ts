@@ -921,6 +921,38 @@ function describeWindow({ front }: { front: Front | null }): string {
  * If any of that fails, the words are on the clipboard and the bar says so. That is the floor this is
  * built to: a capture can end up somewhere useless, but it can never end up nowhere.
  */
+/**
+ * Whether the keystroke is about to land where it was aimed, and one attempt to make it so if not.
+ *
+ * The window Bol handed back to and the window holding the keyboard a moment later are not always the
+ * same one. Hiding the bar makes Windows reassign the focus, and on a desk with always-on-top overlays --
+ * a launcher, another dictation app's status window, the shell itself -- one of those can take it in that
+ * gap. Bol used to notice this, log it, and paste anyway, which fired the words into a launcher or into
+ * nothing at all; the box you were typing in stayed empty and there was no sign of why.
+ *
+ * One re-aim, because the handle is still good and this is usually a window that grabbed the focus and
+ * does not want it. Not two: a second would be a fight with whatever keeps winning, and the words are
+ * already on the clipboard, which is the better answer to a fight.
+ */
+async function aimAt({ target }: { target: Front | null }): Promise<boolean> {
+	if (target == null) return false
+	const landing = await readFront()
+	if (landing?.window === target.window) return true
+	log({ msg: `paste landing: ${describeWindow({ front: landing })}, not the target -- aiming again` })
+	if (!(await control.activate({ window: target.window }))) {
+		log({ msg: `paste landing: Windows would not go back to ${describeWindow({ front: target })}` })
+		return false
+	}
+	await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
+	const second = await readFront()
+	if (second?.window === target.window) {
+		log({ msg: 'paste landing: back on the target' })
+		return true
+	}
+	log({ msg: `paste landing: ${describeWindow({ front: second })} still has the keyboard, not pasting` })
+	return false
+}
+
 async function dictate({ text }: { text: string }) {
 	clipboard.writeText(text)
 	// Tidied while the bar is still up and before the keyboard is handed back. The handoff is the point of
@@ -950,11 +982,14 @@ async function dictate({ text }: { text: string }) {
 	}
 	try {
 		await new Promise((resolve) => setTimeout(resolve, FOCUS_SETTLE_MS))
-		// Where the keystroke is actually about to go. The handle Bol aimed at and the window holding the
-		// keyboard a moment later are not always the same thing, and only this says which.
-		const landing = await readFront()
-		if (landing == null || landing.window !== target?.window) {
-			log({ msg: `paste landing: ${describeWindow({ front: landing })}, not the target` })
+		if (!(await aimAt({ target }))) {
+			// Said, not just logged: a paste that goes nowhere looks exactly like one that worked, and the
+			// words are on the clipboard either way, so the only thing missing is being told.
+			window?.showInactive()
+			syncBarKeys()
+			send({ event: { type: 'error', message: 'Bol could not get back to that window. It is on the clipboard.' } })
+			hideBarSoon()
+			return
 		}
 		await deliverText({ text: words, control, delivery: config.dictationDelivery, keepsClipboard: true })
 		log({ msg: `dictated: ${words}` })

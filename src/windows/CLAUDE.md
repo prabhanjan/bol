@@ -275,6 +275,17 @@ the plan and explains why the order is that way round.
 - A dictation logs where it aimed and, when they differ, where the keyboard actually was a moment later
   (`paste target:` / `paste landing:`). A paste that goes nowhere looks identical to one that works from
   inside Bol, so these two lines are the only way to tell them apart afterwards.
+- **Being in front when the capture ends does not mean still being in front 120ms later, and `aimAt` is
+  what does something about it.** Hiding the bar makes Windows reassign the focus, and a desk with
+  always-on-top overlays on it -- a launcher, another dictation app's status window, the shell -- can have
+  one of those win the gap. Bol used to notice, log `not the target`, and press Ctrl+V anyway: the words
+  went into a launcher or into nothing, the box stayed empty, and the log said `dictated:` either way.
+  Now the mismatch costs one `activate` and one more settle, and if the target still does not have the
+  keyboard nothing is pressed at all -- the words are on the clipboard and the bar says so. One re-aim,
+  not a loop: a second would be a fight with whatever keeps taking the focus, and the clipboard is the
+  better answer to a fight.
+- `dictated:` means the keystroke was sent, never that it arrived somewhere useful. Read the
+  `paste landing:` lines above it before believing a dictation worked.
 - The clipboard is written before anything is pressed, every time (`deliver.ts`). A paste can fail for
   reasons Bol cannot see, and the words were spoken once. Dictation puts the old clipboard back afterwards
   because it typed into the box you were already in; the bar leaves the words on the clipboard, because it
