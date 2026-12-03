@@ -22,6 +22,12 @@ export type HostEvent =
 		}
 	/** Open the bar and start capturing. */
 	| { type: 'listen' }
+	/**
+	 * Escape or Enter, caught by the host while the bar is up. The bar cannot take the keyboard, so these
+	 * two arrive as an event rather than as a keystroke -- but they mean exactly what the page's own
+	 * keydown handler means by them, and end up in the same function.
+	 */
+	| { type: 'key'; key: 'Enter' | 'Escape' }
 	| { type: 'transcript'; text: string; isFinal: boolean }
 	/** Stop capturing, keep the bar up. */
 	| { type: 'stopCapture' }

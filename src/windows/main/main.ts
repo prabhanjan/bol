@@ -14,6 +14,7 @@ import {
 	ipcMain,
 	Menu,
 	nativeImage,
+	type Rectangle,
 	screen,
 	shell,
 	Tray,
@@ -186,6 +187,52 @@ function send({ event }: { event: HostEvent }) {
 function setState({ next }: { next: State }) {
 	state = next
 	send({ event: { type: 'state', state: next } })
+	syncBarKeys()
+}
+
+/**
+ * Escape and Enter, while the bar is up.
+ *
+ * The bar is never focusable and so never sees a keystroke -- that is the whole dictation design, not an
+ * oversight -- which leaves exactly one way for these two keys to reach it: take them from every other
+ * app. globalShortcut does that, and the cost is real, so they are held for as little time as possible
+ * and handed straight back.
+ *
+ * Escape for as long as the bar is on screen, because "put this away" should work while Bol is thinking
+ * or reading an answer out loud. Enter only while it is actually listening: ending a capture is the only
+ * thing Enter means, and a Bol that swallowed the Enter key for the ten seconds it spent talking would
+ * be worse than one that never had it. Shift+Enter is a different accelerator and is never taken, so a
+ * newline can still be typed into a transcript being fixed by hand.
+ */
+const barKeys = new Set<string>()
+
+function setBarKey({ key, isOn }: { key: 'Escape' | 'Enter'; isOn: boolean }) {
+	if (isOn === barKeys.has(key)) return
+	try {
+		if (!isOn) {
+			globalShortcut.unregister(key)
+			barKeys.delete(key)
+			log({ msg: `bar: released ${key}` })
+			return
+		}
+		if (!globalShortcut.register(key, () => send({ event: { type: 'key', key } }))) {
+			log({ msg: `bar: ${key} was refused, something else on this machine holds it` })
+			return
+		}
+		barKeys.add(key)
+		log({ msg: `bar: holding ${key}, taken from every other app until the bar goes` })
+	} catch (e) {
+		// Never fatal: the buttons and the Talk shortcut are still every way out of a capture.
+		log({ msg: `bar: could not ${isOn ? 'take' : 'release'} ${key} (${(e as Error).message})` })
+		if (!isOn) barKeys.delete(key)
+	}
+}
+
+/** Takes the keys the bar needs as it stands, and gives back the ones it does not. Safe to call often. */
+function syncBarKeys() {
+	const isUp = window?.isVisible() === true
+	setBarKey({ key: 'Escape', isOn: isUp })
+	setBarKey({ key: 'Enter', isOn: isUp && state === 'listening' })
 }
 
 function cancelHide() {
@@ -201,6 +248,7 @@ function hideBar() {
 	generation++
 	send({ event: { type: 'hide' } })
 	window?.hide()
+	syncBarKeys()
 	setState({ next: 'idle' })
 }
 
@@ -251,12 +299,47 @@ function createWindow() {
 }
 
 /**
+ * The screen a window should open on: the one the pointer is on, not the primary one. With a single
+ * display the two are the same; with three they are not, and a bar or a pill that opens on the main
+ * screen while the text box is on the third is one you have to look away from your own typing to read.
+ *
+ * The pointer rather than the focused window, because this has to be instant -- the pill appears on a
+ * key down -- and the only way this host can name the foreground window is a round trip to
+ * control-helper.ps1, whose first answer costs seconds. The pointer is where the hand is, and it is
+ * already on the screen whose text box was clicked into. Parking the mouse on one screen and typing on
+ * another is the case this gets wrong, and the cheap honest answer is still better than always guessing
+ * the primary display.
+ */
+function cursorWork(): Rectangle {
+	try {
+		return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+	} catch (error) {
+		// A display unplugged between the key down and this call, in the main. Somewhere is better than
+		// nowhere, so fall back rather than leave the window unplaced.
+		log({ msg: `screen: could not read the pointer, using the primary display (${String(error)})` })
+		return screen.getPrimaryDisplay().workArea
+	}
+}
+
+/** The screen the bar opened on, held for as long as it is up. See `follow` in placeWindow. */
+let barWork: Rectangle | null = null
+
+/**
  * Bottom centre, and exactly as tall as the page says the bar is. Sizing the window to what is painted
  * is what lets it take clicks like any other window: no empty margin is left over to swallow one.
+ *
+ * `follow` picks the screen afresh, and only opening the bar passes it. This runs again every time the
+ * page reports a new height -- which is on every few words, as the transcript grows -- and re-reading
+ * the pointer there would walk the bar onto whatever screen the mouse happened to drift to in the
+ * middle of a sentence.
  */
-function placeWindow({ height }: { height?: number } = {}) {
+function placeWindow({ height, follow }: { height?: number; follow?: boolean } = {}) {
 	if (window == null) return
-	const work = screen.getPrimaryDisplay().workArea
+	if (follow === true || barWork == null) {
+		barWork = cursorWork()
+		log({ msg: `bar: opening on the screen at ${barWork.x},${barWork.y} (${barWork.width}x${barWork.height})` })
+	}
+	const work = barWork
 	const asked = Math.round(height ?? window.getSize()[1] ?? MIN_BAR_HEIGHT)
 	const tall = Math.max(MIN_BAR_HEIGHT, Math.min(asked, work.height - BAR_MARGIN * 2))
 	window.setBounds({
@@ -302,7 +385,8 @@ function createPill() {
 
 function showPill() {
 	if (pill == null) createPill()
-	const work = screen.getPrimaryDisplay().workArea
+	const work = cursorWork()
+	log({ msg: `pill: opening on the screen at ${work.x},${work.y} (${work.width}x${work.height})` })
 	const [width = 460, height = 70] = pill?.getSize() ?? []
 	pill?.setPosition(Math.round(work.x + (work.width - width) / 2), Math.round(work.y + work.height - height - 70))
 	// showInactive, never show: the app being dictated into keeps the keyboard.
@@ -614,10 +698,11 @@ async function openBar() {
 		return
 	}
 	ending = 'dictate'
-	placeWindow()
+	placeWindow({ follow: true })
 	// showInactive, never show: whatever you were typing in keeps the keyboard. Nothing is taken, so nothing
 	// has to be handed back, and the paste has no race with the focus to lose.
 	window?.showInactive()
+	syncBarKeys()
 	// Only a fallback now, for a capture that ends with Bol itself in front. Not awaited: the bar takes
 	// nothing from anyone, so there is nothing it needs to find out before it can appear.
 	wasInFront = null
@@ -871,6 +956,7 @@ async function dictate({ text }: { text: string }) {
 	} catch (e) {
 		log({ msg: `bar: could not paste (${e})` })
 		window?.showInactive()
+		syncBarKeys()
 		send({ event: { type: 'error', message: 'Bol could not paste that. It is on the clipboard.' } })
 		hideBarSoon()
 	}
@@ -1061,6 +1147,9 @@ function startBrain() {
  */
 function registerHotkeys() {
 	globalShortcut.unregisterAll()
+	// unregisterAll took the bar's two keys with it, if the bar happened to be up: forget them here and
+	// let the sync at the end put back whichever the bar still wants.
+	barKeys.clear()
 	const refused: string[] = []
 	const mouse: string[] = []
 	for (const shortcut of config.hotkeys) {
@@ -1082,6 +1171,7 @@ function registerHotkeys() {
 	const taken = config.hotkeys.filter((shortcut) => !refused.includes(shortcut))
 	log({ msg: `hotkey: ${taken.length === 0 ? 'none registered' : taken.join(', ')}` })
 	if (refused.length > 0) log({ msg: `hotkey: refused ${refused.join(', ')}` })
+	syncBarKeys()
 }
 
 /** The first keyboard shortcut, for the places that can only show one: the bar and the tray. */
@@ -1197,8 +1287,9 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 function ask({ text, chosenAs }: { text: string; chosenAs?: RouteName }) {
 	cancelHide()
 	if (window == null) createWindow()
-	placeWindow()
+	placeWindow({ follow: true })
 	window?.showInactive()
+	syncBarKeys()
 	listening?.cancel()
 	listening = null
 	activity = null

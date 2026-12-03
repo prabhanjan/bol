@@ -226,6 +226,10 @@ window.bol.onEvent((event) => {
 			hotkey = event.hotkey
 			drawActions({ names: event.actionButtons })
 			break
+		case 'key':
+			// Shift+Enter is a different accelerator and is never taken, so anything arriving here is bare.
+			onKey({ key: event.key, hasShift: false })
+			break
 		case 'listen':
 			reset()
 			setState({ state: 'listening' })
@@ -344,18 +348,28 @@ function reportSize() {
 }
 new ResizeObserver(() => reportSize()).observe(bar)
 
-// Still wired, for the one case the bar can be focused: nothing else reaches it, and nothing is lost if
-// it never fires.
-window.addEventListener('keydown', (keyEvent) => {
-	if (keyEvent.key === 'Enter' && !keyEvent.shiftKey) {
-		keyEvent.preventDefault()
-		end({ how: 'dictate' })
-	} else if (keyEvent.key === 'Escape') {
-		keyEvent.preventDefault()
+/**
+ * Enter ends the capture exactly as the Talk shortcut does, and Escape puts the bar away. The bar has no
+ * keyboard of its own, so these almost always arrive from the host as a `key` event: main.ts takes the
+ * two keys from every other app for as long as the bar is on screen. Both ways in end up here, so there
+ * is one answer to each key rather than two that can drift apart.
+ */
+function onKey({ key, hasShift }: { key: string; hasShift: boolean }) {
+	if (key === 'Enter' && !hasShift) end({ how: 'dictate' })
+	else if (key === 'Escape') {
 		// Mid-edit, Escape means "stop fixing it", not "throw it away": the words were still spoken once.
 		if (isEditing) stopEditing()
 		else send({ event: { type: 'cancel' } })
 	}
+}
+
+// Still wired, for the one case the bar can be focused -- a transcript being fixed by hand. The host
+// holds both keys then too, so in practice this fires only for a key it did not take.
+window.addEventListener('keydown', (keyEvent) => {
+	if (keyEvent.key !== 'Enter' && keyEvent.key !== 'Escape') return
+	if (keyEvent.key === 'Enter' && keyEvent.shiftKey) return
+	keyEvent.preventDefault()
+	onKey({ key: keyEvent.key, hasShift: keyEvent.shiftKey })
 })
 
 // No drag region: one would eat the mousemove the window needs to know the pointer is over the bar, and a

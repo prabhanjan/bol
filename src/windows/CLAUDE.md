@@ -79,6 +79,20 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   `setIgnoreMouseEvents(true, { forward: true })`, lifted by the renderer on mousemove; it measured
   correct in isolation and the buttons still did not work in the app, so it is gone. Size the window to
   what is painted and there is no margin left over to swallow anything.
+- **The bar and the pill open on the screen the pointer is on, not the primary one.** They used to take
+  `screen.getPrimaryDisplay()`, which on one display is right and on three is right by accident: the
+  pill would appear on the main screen while the text box being dictated into was on the third, so you
+  had to look away from your own typing to read it. The pointer rather than the foreground window
+  because this has to be instant -- the pill appears on a key down -- and the only way the host can name
+  the foreground window is a round trip to control-helper.ps1, whose first answer costs seconds. Parking
+  the mouse on one screen and typing on another is the case this gets wrong, and it is still better than
+  always guessing the primary.
+- **The bar's screen is picked when it opens and then held** (`follow` in `placeWindow`, `barWork`).
+  `placeWindow` runs again every time the page reports a new height -- every few words, as the
+  transcript grows -- and re-reading the pointer there would walk the bar onto whatever screen the mouse
+  drifted to in the middle of a sentence. The pill needs none of this: it is shown once per dictation
+  and never moved. Both log the work area they chose, so "it opened on the wrong screen" is a question
+  the log answers.
 - Because the height follows the content, `#heard` caps at `max-height` and scrolls rather than
   stretching, and `html, body` must not be `height: 100%` -- that would make the page as tall as the
   window it is being measured for, which is a loop.
@@ -234,8 +248,26 @@ the plan and explains why the order is that way round.
   takes no focus is simply the window you were in. Only if Bol itself is in front does the window from
   trigger time stand, and only then is anything handed over.
 - The Talk shortcut ends a capture as well as starting one: pressing it while the bar is listening is
-  `submit({ as: 'dictate' })`. It has to be, along with the buttons, because a bar that never has the
-  keyboard never sees Enter or Escape either. The `keydown` handler is still wired and never fires.
+  `submit({ as: 'dictate' })` -- and so is Enter, which means the same thing by the same path.
+- **Escape and Enter are taken from every other app, and only while the bar is up.** The bar is never
+  focusable, so its own `keydown` can never fire for them; the one way these two keys can reach it is
+  globalShortcut, and that means taking them from whatever you were typing in. So they are held for as
+  little time as possible: Escape for as long as the bar is on screen, because "put this away" should
+  work while Bol is thinking or reading an answer out loud, and Enter only while it is actually
+  listening -- ending a capture is all Enter means, and a Bol that swallowed the Enter key for the ten
+  seconds it spent talking would be worse than one that never had it. `syncBarKeys` is called from
+  `setState` and from every place the bar is shown or hidden, and both the taking and the releasing are
+  logged, so "why did Escape do nothing" is a question the log answers.
+- Shift+Enter is a different accelerator and is never taken, which is what still lets a newline be typed
+  into a transcript being fixed by hand. Mid-edit, Escape means "stop fixing it" rather than "throw it
+  away": the words were still spoken once.
+- Both keys reach the page as a `key` event rather than a keystroke, and join the page's own `keydown`
+  in one `onKey` -- one answer per key, rather than two that can drift apart. The host does not submit
+  on Enter itself, because the edited transcript lives in the page: it asks the page, and the page sends
+  back the words it has.
+- `registerHotkeys` opens with `globalShortcut.unregisterAll()`, which takes the bar's two keys with it
+  when the bar happens to be up. It forgets them and re-syncs at the end rather than leaving them
+  half-held.
 - **The control helper's first request costs seconds, not milliseconds** — a PowerShell start and a C#
   compile. `warmControl` pays that at launch, and `readFront` waits longer while the helper has never
   answered (`COLD_WINDOW_BUDGET_MS`). Opening the bar no longer waits on it at all, since there is no
