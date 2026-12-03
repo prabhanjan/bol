@@ -28,6 +28,7 @@ const reply = document.querySelector<HTMLElement>('#reply')!
 const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
 const sendButton = document.querySelector<HTMLButtonElement>('#send')!
+const copyButton = document.querySelector<HTMLButtonElement>('#copy')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
 const actions = document.querySelector<HTMLElement>('#actions')!
 
@@ -46,8 +47,7 @@ const ACTION_READY = new Set(['ask', 'task'])
  * the ending is still whichever button you choose, or the shortcut's own if you choose none.
  */
 function suggest({ ending }: { ending: 'copy' | 'ask' | 'task' }) {
-	const button =
-		ending === 'copy' ? document.getElementById('send') : actions.querySelector(`[data-name="${ending}"]`)
+	const button = ending === 'copy' ? copyButton : actions.querySelector(`[data-name="${ending}"]`)
 	if (button == null) return
 	button.classList.add('is-suggested')
 	button.setAttribute('title', 'What you usually do with words from this app')
@@ -324,8 +324,9 @@ function end({ how }: { how: 'dictate' | 'copy' | 'ask' | 'task' }) {
 	send({ event: { type: 'end', how, ...(edited == null ? {} : { text: edited }) } })
 }
 
-// The bar has no keyboard of its own, so every way out of a capture is a button or the Talk shortcut.
-sendButton.addEventListener('click', () => end({ how: 'copy' }))
+// The tick is the same ending as Enter and as a second Talk press: one meaning, three ways to say it.
+sendButton.addEventListener('click', () => end({ how: 'dictate' }))
+copyButton.addEventListener('click', () => end({ how: 'copy' }))
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
 heard.addEventListener('click', startEditing)
 // The focus arrives from the host a moment after it is asked for, and the caret with it.

@@ -856,7 +856,7 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 		return
 	}
 	if (decision.route === 'copy') {
-		// The tick: the words, and nothing done with them. Useful exactly when there is no box to paste into.
+		// The copy button: the words, and nothing done with them. For when there is no box to paste into.
 		clipboard.writeText(decision.text)
 		log({ msg: `copied: ${decision.text}` })
 		hideBar()
