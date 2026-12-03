@@ -26,6 +26,22 @@ export const MCP_FILE = join(BOL_DIR, 'mcp.json')
 /** The phrases that run something instead of reaching the model (see commands.ts, router.ts). */
 export const COMMANDS_FILE = join(BOL_DIR, 'commands.json')
 /**
+ * Which conversations are Bol's, written by the brain: one line per conversation start or move
+ * (src/typescript/constants.ts). The threads window reads it, and appends a line to mark one deleted.
+ */
+export const THREADS_FILE = join(BOL_DIR, 'threads.jsonl')
+/** The brain's own copy of every transcript, one file per session: the threads window reads these. */
+export const THREADS_DIR = join(BOL_DIR, 'threads')
+/** One line per task session: its id, its name, and the conversation that started it. */
+export const TASKS_FILE = join(BOL_DIR, 'tasks.jsonl')
+/** The conversation the brain is talking in, so the threads window can say which one that is. */
+export const SESSION_FILE = join(BOL_DIR, 'session_id')
+/**
+ * Claude Code's own transcripts, one folder per working directory. A conversation from before the brain
+ * kept its own copy is only here -- and only until Claude Code's cleanup takes it.
+ */
+export const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
+/**
  * Claude Code's subscription login. On Windows it is a plain JSON file with the same `claudeAiOauth`
  * object the Mac app reads out of the login keychain (see src/swift/core/claude-auth.swift).
  */

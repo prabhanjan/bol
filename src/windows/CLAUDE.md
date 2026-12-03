@@ -25,8 +25,11 @@ main/plan-usage.ts how much of the Claude subscription is left
 main/health.ts    Claude Code, the login, the speech endpoint and plan usage, checked for real
 main/prompts.ts   the instructions appended to Claude Code's prompt (the brain owns both files)
 main/mcp-config.ts the user's own MCP servers in ~/.bol/mcp.json: list, enable, add, remove
-renderer/          three pages: the bar (hud), the dictation pill, and settings; pcm-worklet.js
+main/transcript.ts one conversation's transcript, reduced to what can be read back: a pure parser
+main/threads.ts   which conversations are Bol's and where each transcript is -- all of it already on disk
+renderer/          four pages: the bar (hud), the dictation pill, settings and threads; pcm-worklet.js
 renderer/settings  a sidebar of ten panes over the Mac's cards and rows (src/swift/settings/)
+renderer/threads   the conversations, and the turns of the one you pick (src/swift/threads/)
 build.ts           bundles the entries into build/windows
 check.ts           bun run check:windows — Claude Code, the login, the speech endpoint, the brain
 control-check.ts   bun run control-check:windows — real clicks and keys, aimed at its own window
@@ -34,7 +37,8 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 ```
 
 - `bun run windows` builds and starts it. `--talk` opens the bar, `--say="…"` asks without the microphone,
-  `--task="…"` files one in Tasker, `--quit` stops the running copy; a second instance forwards its
+  `--task="…"` files one in Tasker, `--settings` and `--threads` open those windows, `--quit` stops the
+  running copy; a second instance forwards its
   arguments to the first. `--task=` is a route chosen by hand (router step 2), which is what the bar's
   button is too -- so it is the one way to exercise the filing without a microphone.
 - `bun run build:portable` packages it (electron-builder.yml at the repo root), writing two things into
@@ -177,6 +181,46 @@ know when touching it:
 - Skills and MCP status are the brain's to report, not the host's to discover: it emits `skills` and
   `mcpStatus` (src/typescript/protocol.ts) and Settings shows whatever arrived last.
 
+Threads is the other half of History. History is everything you have said and where it went; Threads is
+what came back -- a reply used to be read out loud once and then gone.
+
+- **It reads what the brain already keeps, and that is why it needed no storage and no protocol event.**
+  `thread-archive.ts` mirrors every transcript line Claude Code writes into `~/.bol/threads/<id>.jsonl`
+  for its own resume, `threads.jsonl` says which sessions are Bol's and `tasks.jsonl` which tasks a
+  conversation started. The two things the window can do to a conversation -- continue it, delete it --
+  were already `continue` and `forgetThread` on the brain's stdin. So the window writes nothing but a
+  deletion, and the brain is not asked a question it was not already answering.
+- **Bol's own copy of a transcript always wins, and here the Mac is wrong.** thread-store.swift takes
+  whichever file is bigger; measured on one real conversation on this machine, Claude Code's copy is
+  423 KB over 39 lines and holds one turn, while Bol's is 328 KB over 65 lines and holds three. Claude
+  Code's lines are fatter -- hook output, encoded command lines -- and its file is the one its own
+  `cleanupPeriodDays` shortens and then deletes. Bytes were never what "fuller" meant.
+- `transcript.ts` is pure, like `router.ts`, and for a better reason: it is a reader of somebody else's
+  file format. Claude Code writes a great deal that is not conversation -- hook attachments, queue
+  bookkeeping, latches, subagent chatter -- and the rule is that anything unrecognised is dropped rather
+  than guessed at. `transcript.test.ts` is a table over that format, so the day it changes is a failing
+  test rather than a window that quietly shows less than was said.
+- **A turn is one request and everything that followed it, with the steps folded into one row above the
+  reply.** Fourteen tool calls between a question and its answer are not what a conversation is read for
+  -- but they are one click away, which is most of why the window exists: "what is going on in there" is
+  the question it answers. The interleaving of what Bol said *between* its tools is dropped on purpose; a
+  folded row has nowhere to show it.
+- **It opens on the newest conversation, not on the newest file.** A task that is still running writes
+  after the conversation that started it, so by activity alone the window would open on a background job
+  rather than on what was said this morning.
+- **The list parses nothing.** A conversation is named for the day it started -- it runs all day across
+  topics, so that is the only honest name, and it is what the Mac does -- and a task is named by
+  `tasks.jsonl`. Only the first thing asked is read out of each file, from the front, and kept until the
+  file's mtime moves. The open transcript is re-read on the same test: the list is bytes and a transcript
+  is megabytes, so the page asks for one again only when it has actually changed.
+- Deleting marks `threads.jsonl` with an `isDeleted` line rather than rewriting it. The index is
+  append-only and the brain is appending to it too; rewriting a file something else is writing to is how
+  lines get lost. The brain is told first, because it may be the conversation it is talking in.
+- The reliable way to check this window is the throwaway Electron script described above for Settings:
+  load `build/windows/threads.html` with the real preload, answer its channel with the real reader, and
+  then ask the page what it drew. That is how the Mac's "bigger file wins" was caught -- it put one turn
+  on screen where the conversation had three.
+
 The bar and dictation both end in `router.ts`, which is the only place that knows what Bol does with
 something it heard. It is a pure function of the transcript and the capture's measurements -- no audio, no
 network, no Electron -- so `bun test src/windows` covers it from a table instead of a microphone. The
@@ -316,7 +360,7 @@ Two Windows traps, both found the hard way, both now guarded:
   `"C:\bin"` parses to a backspace and "in". `commands.ts` rejects control characters in a path or a
   command line and says so, because the alternative is a command that silently does nothing.
 
-Not built yet: the threads window, onboarding, and an installer -- `bun run build:portable` packages
+Not built yet: onboarding and an installer -- `bun run build:portable` packages
 Bol, it does not install it: no Start menu entry and no file associations. Settings leaves out what
 Windows has no equivalent for (the Mac permission rows) and what the host cannot do yet: follow-up
 listening, double-tap dictation lock, ducking other apps' audio, and the updater.

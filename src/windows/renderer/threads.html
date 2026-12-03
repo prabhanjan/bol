@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
+		/>
+		<title>Bol Threads</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--bg: #f4f4f6;
+				--sidebar: rgba(0, 0, 0, 0.045);
+				--card: rgba(0, 0, 0, 0.028);
+				--text: #17171a;
+				--muted: rgba(0, 0, 0, 0.56);
+				--faint: rgba(0, 0, 0, 0.38);
+				--border: rgba(0, 0, 0, 0.09);
+				--field: rgba(0, 0, 0, 0.05);
+				--hover: rgba(0, 0, 0, 0.055);
+				--accent: #d97757;
+				--good: #2f8f5b;
+				--warn: #c77d20;
+				--danger: #c0392b;
+			}
+
+			@media (prefers-color-scheme: dark) {
+				:root {
+					color-scheme: dark;
+					--bg: #1b1b1f;
+					--sidebar: rgba(0, 0, 0, 0.22);
+					--card: rgba(255, 255, 255, 0.035);
+					--text: rgba(255, 255, 255, 0.93);
+					--muted: rgba(255, 255, 255, 0.52);
+					--faint: rgba(255, 255, 255, 0.34);
+					--border: rgba(255, 255, 255, 0.09);
+					--field: rgba(255, 255, 255, 0.07);
+					--hover: rgba(255, 255, 255, 0.07);
+					--good: #5fcf96;
+					--warn: #e0a048;
+					--danger: #ff6b6b;
+				}
+			}
+
+			* {
+				box-sizing: border-box;
+				margin: 0;
+				padding: 0;
+			}
+
+			html,
+			body {
+				height: 100%;
+			}
+
+			body {
+				display: flex;
+				background: var(--bg);
+				color: var(--text);
+				font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+				font-size: 13px;
+				line-height: 1.45;
+				overflow: hidden;
+				-webkit-user-select: none;
+				user-select: none;
+			}
+
+			svg {
+				width: 16px;
+				height: 16px;
+				flex: none;
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.7;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+
+			button {
+				font: inherit;
+				cursor: default;
+			}
+
+			/* The list ────────────────────────────────────────────────────────── */
+
+			.sidebar {
+				width: 258px;
+				flex: none;
+				display: flex;
+				flex-direction: column;
+				background: var(--sidebar);
+				border-right: 1px solid var(--border);
+			}
+
+			.sidebar header {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 14px 12px 10px;
+			}
+
+			.sidebar header b {
+				font-size: 14px;
+				font-weight: 700;
+			}
+
+			.sidebar header span {
+				margin-left: auto;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.search {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+				height: 28px;
+				margin: 0 12px 10px;
+				padding: 0 9px;
+				background: var(--field);
+				border: 1px solid var(--border);
+				border-radius: 7px;
+				color: var(--muted);
+			}
+
+			.search input {
+				font: inherit;
+				color: var(--text);
+				background: none;
+				border: 0;
+				outline: none;
+				flex: 1;
+				min-width: 0;
+			}
+
+			.list {
+				flex: 1;
+				overflow-y: auto;
+				padding: 0 8px 12px;
+			}
+
+			.thread {
+				display: block;
+				width: 100%;
+				text-align: left;
+				border: 0;
+				border-radius: 7px;
+				background: transparent;
+				color: var(--muted);
+				padding: 7px 9px;
+				margin-bottom: 1px;
+			}
+
+			.thread:hover {
+				background: var(--hover);
+			}
+
+			.thread[aria-current='true'] {
+				background: var(--hover);
+				color: var(--text);
+			}
+
+			.thread .head {
+				display: flex;
+				align-items: center;
+				gap: 7px;
+			}
+
+			.thread .head b {
+				font-weight: 500;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
+			.thread .head .ago {
+				margin-left: auto;
+				flex: none;
+				font-size: 11px;
+				color: var(--faint);
+				font-variant-numeric: tabular-nums;
+			}
+
+			.thread .head svg {
+				width: 13px;
+				height: 13px;
+				color: var(--faint);
+			}
+
+			.thread .words {
+				display: block;
+				font-size: 11.5px;
+				color: var(--faint);
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
+			/* A task is one of its thread's, and reads as one. */
+			.thread.task {
+				margin-left: 14px;
+				width: calc(100% - 14px);
+			}
+
+			.now {
+				flex: none;
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: var(--accent);
+			}
+
+			.sidebar footer {
+				padding: 9px 12px;
+				border-top: 1px solid var(--border);
+				font-size: 11px;
+				color: var(--faint);
+			}
+
+			/* The conversation ────────────────────────────────────────────────── */
+
+			.detail {
+				flex: 1;
+				min-width: 0;
+				display: flex;
+				flex-direction: column;
+			}
+
+			.detail header {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				padding: 12px 18px;
+				border-bottom: 1px solid var(--border);
+			}
+
+			.detail header .title {
+				min-width: 0;
+			}
+
+			.detail header b {
+				display: block;
+				font-size: 14px;
+				font-weight: 650;
+				overflow: hidden;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+			}
+
+			.detail header small {
+				display: block;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.detail header .controls {
+				margin-left: auto;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+			}
+
+			button.icon {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				width: 28px;
+				height: 28px;
+				flex: none;
+				border: 0;
+				border-radius: 50%;
+				background: transparent;
+				color: var(--muted);
+			}
+
+			button.icon:hover {
+				background: var(--hover);
+				color: var(--text);
+			}
+
+			button.icon svg {
+				width: 15px;
+				height: 15px;
+			}
+
+			/* One click from deleting the only copy of a conversation. */
+			button.icon.armed {
+				color: var(--danger);
+				background: color-mix(in srgb, var(--danger) 14%, transparent);
+			}
+
+			.scroll {
+				flex: 1;
+				overflow-y: auto;
+				padding: 18px 18px 40px;
+			}
+
+			.turns {
+				max-width: 780px;
+				margin: 0 auto;
+				display: flex;
+				flex-direction: column;
+				gap: 20px;
+			}
+
+			.turn {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+			}
+
+			.ask,
+			.said {
+				-webkit-user-select: text;
+				user-select: text;
+				white-space: pre-wrap;
+				overflow-wrap: break-word;
+			}
+
+			.ask {
+				padding: 10px 13px;
+				border-radius: 10px;
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-left: 2px solid var(--accent);
+			}
+
+			.ask .note {
+				display: block;
+				margin-bottom: 4px;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.said {
+				padding: 0 2px;
+			}
+
+			.said.bad {
+				color: var(--danger);
+			}
+
+			.said + .said {
+				margin-top: -2px;
+			}
+
+			.when {
+				font-size: 11px;
+				color: var(--faint);
+				padding: 0 2px;
+				font-variant-numeric: tabular-nums;
+			}
+
+			/* The work ─────────────────────────────────────────────────────────── */
+
+			.work {
+				align-self: flex-start;
+				max-width: 100%;
+				border: 1px solid var(--border);
+				border-radius: 9px;
+				background: var(--card);
+				overflow: hidden;
+			}
+
+			.work > button {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				width: 100%;
+				border: 0;
+				background: transparent;
+				color: var(--muted);
+				padding: 7px 11px;
+				text-align: left;
+			}
+
+			.work > button:hover {
+				background: var(--hover);
+			}
+
+			.work > button svg {
+				width: 13px;
+				height: 13px;
+				color: var(--faint);
+				transition: transform 0.12s ease-out;
+			}
+
+			.work[aria-expanded='true'] > button svg.chevron {
+				transform: rotate(90deg);
+			}
+
+			.steps {
+				display: none;
+				border-top: 1px solid var(--border);
+			}
+
+			.work[aria-expanded='true'] .steps {
+				display: block;
+			}
+
+			.step {
+				padding: 7px 11px;
+			}
+
+			.step + .step {
+				border-top: 1px solid var(--border);
+			}
+
+			.step b {
+				display: block;
+				font-weight: 450;
+			}
+
+			.step span {
+				display: block;
+				font-size: 11.5px;
+				color: var(--faint);
+				-webkit-user-select: text;
+				user-select: text;
+				overflow: hidden;
+				display: -webkit-box;
+				-webkit-line-clamp: 3;
+				-webkit-box-orient: vertical;
+				white-space: pre-wrap;
+			}
+
+			.step span.bad {
+				color: var(--danger);
+			}
+
+			/* Tasks and markers ──────────────────────────────────────────────── */
+
+			.card-row {
+				display: flex;
+				align-items: flex-start;
+				gap: 9px;
+				align-self: flex-start;
+				max-width: 100%;
+				padding: 8px 12px;
+				border: 1px solid var(--border);
+				border-radius: 9px;
+				background: var(--card);
+			}
+
+			.card-row svg {
+				width: 14px;
+				height: 14px;
+				margin-top: 2px;
+				color: var(--faint);
+			}
+
+			.card-row .body {
+				min-width: 0;
+			}
+
+			.card-row b {
+				font-weight: 500;
+			}
+
+			.card-row span {
+				display: block;
+				font-size: 11.5px;
+				color: var(--faint);
+				-webkit-user-select: text;
+				user-select: text;
+			}
+
+			.marker {
+				display: flex;
+				align-items: center;
+				gap: 9px;
+				font-size: 11.5px;
+				color: var(--faint);
+			}
+
+			.marker::before,
+			.marker::after {
+				content: '';
+				flex: 1;
+				height: 1px;
+				background: var(--border);
+			}
+
+			.empty {
+				padding: 40px 4px;
+				color: var(--faint);
+				text-align: center;
+				-webkit-user-select: text;
+				user-select: text;
+			}
+		</style>
+	</head>
+	<body>
+		<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+			<symbol id="i-chat" viewBox="0 0 24 24">
+				<path
+					d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-8L7 21v-4.5H4A1.5 1.5 0 0 1 2.5 15V7A1.5 1.5 0 0 1 4 5.5z"
+				/>
+			</symbol>
+			<symbol id="i-stack" viewBox="0 0 24 24">
+				<path d="M12 3l8 4.5-8 4.5-8-4.5z" />
+				<path d="M4 12.5l8 4.5 8-4.5M4 17l8 4.5 8-4.5" />
+			</symbol>
+			<symbol id="i-mic" viewBox="0 0 24 24">
+				<rect x="9" y="3" width="6" height="11" rx="3" />
+				<path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+			</symbol>
+			<symbol id="i-clock" viewBox="0 0 24 24">
+				<circle cx="12" cy="12" r="8.5" />
+				<path d="M12 7.5V12l3 2" />
+			</symbol>
+			<symbol id="i-copy" viewBox="0 0 24 24">
+				<rect x="9" y="9" width="11" height="11" rx="2" />
+				<path d="M5.5 15H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v.5" />
+			</symbol>
+			<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" /></symbol>
+			<symbol id="i-trash" viewBox="0 0 24 24">
+				<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7" />
+			</symbol>
+			<symbol id="i-search" viewBox="0 0 24 24">
+				<circle cx="11" cy="11" r="6.5" />
+				<path d="M16 16l4.5 4.5" />
+			</symbol>
+			<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" /></symbol>
+			<symbol id="i-doc" viewBox="0 0 24 24">
+				<path d="M6 3.5h7l5 5V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z" />
+				<path d="M13 3.5V9h5" />
+			</symbol>
+			<symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v6a3 3 0 0 1-3 3H5m0 0l4-4m-4 4l4 4" /></symbol>
+			<symbol id="i-wrench" viewBox="0 0 24 24">
+				<path d="M14.5 6.5a4 4 0 1 0 3.9 5l2.1 2.1-3 3-2.1-2.1a4 4 0 0 1-5-3.9" />
+				<path d="M11.4 11.4L4 18.8l1.2 1.2 7.4-7.4" />
+			</symbol>
+		</svg>
+
+		<aside class="sidebar">
+			<header>
+				<b>Threads</b>
+				<span id="count"></span>
+			</header>
+			<label class="search">
+				<svg><use href="#i-search" /></svg>
+				<input id="search" type="text" placeholder="Search conversations" spellcheck="false" />
+			</label>
+			<div class="list" id="list"></div>
+			<footer id="where"></footer>
+		</aside>
+
+		<main class="detail">
+			<header>
+				<div class="title">
+					<b id="title">Threads</b>
+					<small id="subtitle"></small>
+				</div>
+				<div class="controls" id="controls"></div>
+			</header>
+			<div class="scroll" id="scroll">
+				<div class="turns" id="turns"></div>
+			</div>
+		</main>
+
+		<script type="module" src="threads.js"></script>
+	</body>
+</html>

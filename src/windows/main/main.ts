@@ -29,6 +29,7 @@ import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogi
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
 import { readSpend, totals as spendTotals } from './spend'
+import { forgetThread, readThread, readThreads } from './threads'
 import {
 	describe,
 	needsConfirmation,
@@ -55,11 +56,15 @@ import {
 	PILL_CHANNEL,
 	SETTINGS_CHANNEL,
 	SETTINGS_INPUT_CHANNEL,
+	THREADS_CHANNEL,
+	THREADS_INPUT_CHANNEL,
 	WINDOW_CHANNEL,
 	type HostEvent,
 	type PillEvent,
 	type SettingsEvent,
 	type SettingsInput,
+	type ThreadsEvent,
+	type ThreadsInput,
 	type CommandDraft,
 	type SkillItem,
 	type McpServerStatus,
@@ -80,6 +85,7 @@ import {
 	MCP_FILE,
 	MEMORY_DIR,
 	PROMPT_FILE,
+	THREADS_DIR,
 	WORKSPACE_DIR,
 } from './paths'
 import { planUsage } from './plan-usage'
@@ -139,6 +145,7 @@ let edited: string | null = null
 let window: BrowserWindow | null = null
 let pill: BrowserWindow | null = null
 let settings: BrowserWindow | null = null
+let threads: BrowserWindow | null = null
 let tray: Tray | null = null
 /** Shortcuts Windows would not give Bol, usually because another app got there first. */
 let refusedHotkeys: string[] = []
@@ -1206,6 +1213,58 @@ function startBrain() {
 	brain.start()
 }
 
+// Threads ────────────────────────────────────────────────────────────────────
+
+/**
+ * Every conversation Bol has had, and what was said in it. History (Settings) is what you said and where
+ * it went; this is the replies, which nothing in Bol could show you before.
+ *
+ * It is a reader. The brain already keeps a copy of every transcript for its own resume
+ * (src/typescript/thread-archive.ts), names each conversation in threads.jsonl and files each task in
+ * tasks.jsonl, so the window needed no new storage and the protocol needed no new event -- the two things
+ * it can do to a conversation, continue it and delete it, were already commands the brain understood.
+ */
+function sendThreads({ event }: { event: ThreadsEvent }) {
+	threads?.webContents.send(THREADS_CHANNEL, event)
+}
+
+function openThreads() {
+	if (threads != null) {
+		if (threads.isMinimized()) threads.restore()
+		threads.show()
+		threads.focus()
+		return
+	}
+	const panel = new BrowserWindow({
+		width: 1_020,
+		height: 720,
+		minWidth: 780,
+		minHeight: 520,
+		title: 'Bol Threads',
+		show: false,
+		autoHideMenuBar: true,
+		backgroundColor: '#141417',
+		webPreferences: { preload: join(HERE, 'preload-threads.cjs'), contextIsolation: true, sandbox: false },
+	})
+	void panel.loadFile(join(HERE, 'threads.html'))
+	panel.once('ready-to-show', () => panel.show())
+	panel.on('closed', () => {
+		threads = null
+	})
+	threads = panel
+}
+
+async function sendThreadList() {
+	if (threads == null) return
+	sendThreads({ event: { type: 'threads', list: await readThreads() } })
+}
+
+async function sendOneThread({ id }: { id: string }) {
+	// Parsing happens here rather than in the page: the file is megabytes of JSON lines and only a few
+	// hundred of them are conversation, so the window is sent what it draws and nothing else.
+	sendThreads({ event: { type: 'thread', id, transcript: await readThread({ id, home: homedir() }) } })
+}
+
 // Tray and hotkey ─────────────────────────────────────────────────────────────
 
 /**
@@ -1273,6 +1332,7 @@ async function refreshTrayMenu() {
 		Menu.buildFromTemplate([
 			{ label: `Talk to Bol (${hotkeyTitle({ shortcut: firstHotkey() })})`, click: () => void openBar() },
 			{ label: 'Settings…', click: () => openSettings() },
+			{ label: 'Threads…', click: () => openThreads() },
 			{ type: 'separator' },
 			{ label: signedIn?.plan ?? 'Not signed in to Claude Code', enabled: false },
 			{
@@ -1403,6 +1463,7 @@ function ask({ text, chosenAs }: { text: string; chosenAs?: RouteName }) {
 function handleArguments({ argv }: { argv: string[] }) {
 	if (argv.includes('--quit')) return app.quit()
 	if (argv.includes('--settings')) return openSettings()
+	if (argv.includes('--threads')) return openThreads()
 	const filed = valueOf({ argv, flag: '--task' })
 	if (filed !== '') return ask({ text: filed, chosenAs: 'task' })
 	const said = valueOf({ argv, flag: '--say' })
@@ -1580,6 +1641,41 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 	}
 })
 
+ipcMain.on(THREADS_INPUT_CHANNEL, (_event, input: ThreadsInput) => {
+	switch (input.type) {
+		case 'ready':
+			sendThreads({ event: { type: 'where', folder: THREADS_DIR, home: homedir() } })
+			void sendThreadList()
+			break
+		case 'threads':
+			void sendThreadList()
+			break
+		case 'thread':
+			void sendOneThread({ id: input.id })
+			break
+		case 'copy':
+			clipboard.writeText(input.text)
+			break
+		case 'continue':
+			// The brain's own `continue`: it resumes that session and saves it, so the Talk shortcut lands
+			// in the conversation you were just reading rather than in whichever one was last used.
+			brain?.send({ command: { type: 'continue', sessionId: input.id } })
+			log({ msg: `threads: continuing ${input.id}` })
+			break
+		case 'forget':
+			// The brain lets go of it first, then the files go: it may be the conversation it is talking in.
+			brain?.send({ command: { type: 'forgetThread', sessionId: input.id } })
+			log({ msg: `threads: deleting ${input.id}` })
+			void forgetThread({ id: input.id }).then(() => sendThreadList())
+			break
+		case 'openFile':
+			void shell.openPath(join(THREADS_DIR, `${input.id}.jsonl`))
+			break
+		default:
+			break
+	}
+})
+
 if (!app.requestSingleInstanceLock()) {
 	app.quit()
 } else {
@@ -1599,6 +1695,7 @@ if (!app.requestSingleInstanceLock()) {
 		warmControl()
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
+		if (process.argv.includes('--threads')) openThreads()
 		const filed = valueOf({ argv: process.argv, flag: '--task' })
 		const said = valueOf({ argv: process.argv, flag: '--say' })
 		// The bar has to be up and the brain started before either of them has anywhere to land.

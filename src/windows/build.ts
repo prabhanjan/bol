@@ -34,16 +34,22 @@ await build({
 		'src/windows/main/preload.ts',
 		'src/windows/main/preload-pill.ts',
 		'src/windows/main/preload-settings.ts',
+		'src/windows/main/preload-threads.ts',
 		'src/windows/preview.ts',
 		'src/windows/control-check.ts',
 	],
 	options: { target: 'node', format: 'cjs', naming: '[name].cjs', external: ['electron'] },
 })
 await build({
-	entrypoints: ['src/windows/renderer/hud.ts', 'src/windows/renderer/pill.ts', 'src/windows/renderer/settings.ts'],
+	entrypoints: [
+		'src/windows/renderer/hud.ts',
+		'src/windows/renderer/pill.ts',
+		'src/windows/renderer/settings.ts',
+		'src/windows/renderer/threads.ts',
+	],
 	options: { target: 'browser', format: 'esm' },
 })
-for (const file of ['hud.html', 'pill.html', 'settings.html', 'pcm-worklet.js']) {
+for (const file of ['hud.html', 'pill.html', 'settings.html', 'threads.html', 'pcm-worklet.js']) {
 	await cp(join(ROOT, 'src/windows/renderer', file), join(OUT, file))
 }
 // The input helper ships as the script it is: PowerShell, not something to bundle.

@@ -5,6 +5,8 @@ import type { Config } from './config'
 import type { SpendLine, SpendTotals } from './spend'
 import type { HealthItem } from './health'
 import type { McpEntry } from './mcp-config'
+import type { ThreadList } from './threads'
+import type { Transcript } from './transcript'
 
 // The voice bar ───────────────────────────────────────────────────────────────
 
@@ -267,3 +269,31 @@ export type SettingsInput =
 
 export const SETTINGS_CHANNEL = 'bol:settings'
 export const SETTINGS_INPUT_CHANNEL = 'bol:settings-input'
+
+// Threads ─────────────────────────────────────────────────────────────────────
+
+export type ThreadsEvent =
+	/** Every conversation Bol knows of, whatever last did something first. */
+	| { type: 'threads'; list: ThreadList }
+	/**
+	 * One conversation, parsed. `transcript` is null when its file has gone -- the index outlives Claude
+	 * Code's cleanup, so a thread can be listed and no longer be there to read.
+	 */
+	| { type: 'thread'; id: string; transcript: Transcript | null }
+	/** Where the transcripts are, for the line in the window that says so. */
+	| { type: 'where'; folder: string; home: string }
+
+export type ThreadsInput =
+	| { type: 'ready' }
+	| { type: 'threads' }
+	| { type: 'thread'; id: string }
+	| { type: 'copy'; text: string }
+	/** Talk in this conversation from now on: the brain resumes it and the Talk shortcut continues it. */
+	| { type: 'continue'; id: string }
+	/** Delete it from this PC, with the tasks it started. */
+	| { type: 'forget'; id: string }
+	/** Open the transcript itself, for the times when the window is not enough. */
+	| { type: 'openFile'; id: string }
+
+export const THREADS_CHANNEL = 'bol:threads'
+export const THREADS_INPUT_CHANNEL = 'bol:threads-input'
