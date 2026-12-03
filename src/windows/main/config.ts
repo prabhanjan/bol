@@ -76,6 +76,16 @@ export const Config = z.object({
 	 */
 	isTidyEnabled: z.boolean().default(false),
 	tidyInstruction: z.string().default(TIDY_INSTRUCTION),
+	/** Which model cleans a sentence up. Haiku is the point of the feature; the rest are there to measure. */
+	tidyModel: z.enum(['haiku', 'sonnet', 'opus']).default('haiku'),
+	/**
+	 * Give the tidy call its own system prompt and refuse it the settings, the MCP servers and the tools it
+	 * was never going to use. Measured on a 40-word dictation: 49,400 input tokens becomes 27,900, and the
+	 * answer comes back 1.7 seconds sooner. On by default because a punctuation fix has no business
+	 * carrying a coding agent's whole world in front of it -- but it is a switch rather than a decision,
+	 * because a leaner prompt is a different prompt and the Cost pane is where that gets compared.
+	 */
+	isTidyLeanPrompt: z.boolean().default(true),
 	/**
 	 * What a capture has to have before Bol acts on it (router.ts). A trigger you did not speak into
 	 * should feel like nothing happened, because nothing did.

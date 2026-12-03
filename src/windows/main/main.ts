@@ -963,6 +963,8 @@ async function dictate({ text }: { text: string }) {
 		text,
 		isEnabled: config.isTidyEnabled,
 		instruction: config.tidyInstruction,
+		model: config.tidyModel,
+		isLeanPrompt: config.isTidyLeanPrompt,
 	})
 	if (words !== text) clipboard.writeText(words)
 	const { target, isAlreadyFront } = await pasteTarget()

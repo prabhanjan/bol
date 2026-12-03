@@ -35,3 +35,10 @@ export const CLAUDE_CREDENTIALS_FILE = join(homedir(), '.claude', '.credentials.
  * again from nothing rather than trying to recover a broken one.
  */
 export const CHOICES_FILE = join(BOL_DIR, 'choices.json')
+/**
+ * One line per model call: what it was for, what it cost, how long it took (spend.ts). Its own file
+ * rather than a field on a capture, because the price is never known when the capture is written -- the
+ * tidy pass runs mid-dictation and an answer arrives long after -- and because captures.jsonl is the
+ * only copy of anything said, which is a thing to append to and never to go back and rewrite.
+ */
+export const SPEND_FILE = join(BOL_DIR, 'spend.jsonl')
