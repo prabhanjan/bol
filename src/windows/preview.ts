@@ -204,6 +204,7 @@ void app.whenReady().then(async () => {
 			prompt: 'C:\\Users\\you\\.bol\\system_prompt.md',
 			commands: 'C:\\Users\\you\\.bol\\commands.json',
 			captures: 'C:\\Users\\you\\.bol\\captures.jsonl',
+			spend: 'C:\\Users\\you\\.bol\\spend.jsonl',
 		},
 		workspaceDefault: 'C:\\Users\\you\\.bol\\workspace',
 		home: 'C:\\Users\\you',

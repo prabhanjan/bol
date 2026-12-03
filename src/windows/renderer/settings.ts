@@ -99,6 +99,7 @@ function showPane({ name }: { name: string }) {
 	if (name === 'dictation') send({ input: { type: 'dictations' } })
 	if (name === 'memory') send({ input: { type: 'memories' } })
 	if (name === 'history') send({ input: { type: 'captures' } })
+	if (name === 'cost') send({ input: { type: 'spend' } })
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('nav button')) {
@@ -1025,6 +1026,8 @@ window.bolSettings.onEvent((event) => {
 			}
 			$<HTMLInputElement>('ticks').checked = event.config.isTickEnabled
 			$<HTMLInputElement>('tidy').checked = event.config.isTidyEnabled
+			$<HTMLInputElement>('tidy-lean').checked = event.config.isTidyLeanPrompt
+			$<HTMLSelectElement>('tidy-model').value = event.config.tidyModel
 			$<HTMLTextAreaElement>('tidy-instruction').value = event.config.tidyInstruction
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
@@ -1079,6 +1082,12 @@ window.bolSettings.onEvent((event) => {
 			memories = event.items
 			armed = null
 			drawMemories()
+			break
+		case 'spend':
+			spendLines = event.lines
+			drawTotals({ id: 'today', label: 'Today', sum: event.today })
+			drawTotals({ id: 'all', label: 'All time', sum: event.all })
+			drawSpend()
 			break
 		case 'captures':
 			captures = event.items
@@ -1419,6 +1428,119 @@ $<HTMLButtonElement>('refresh-memories').addEventListener('click', () => send({ 
 $<HTMLButtonElement>('clear-dictations').addEventListener('click', () => send({ input: { type: 'clearDictations' } }))
 
 // History ─────────────────────────────────────────────────────────────────────
+
+// What it costs ─────────────────────────────
+//
+// The point of this pane is not the dollars, which on a subscription are notional. It is proportion: a
+// sentence worth 120 tokens that cost 49,000 to tidy is a thing you can only act on once you have seen it.
+
+type SpendShown = {
+	at: string
+	kind: string
+	model: string
+	inputTokens: number
+	cacheWriteTokens: number
+	cacheReadTokens: number
+	outputTokens: number
+	usd: number | null
+	ms: number
+	textChars: number
+	isLean?: boolean
+}
+
+type SpendTotalsShown = {
+	calls: number
+	inputTokens: number
+	outputTokens: number
+	usd: number
+	byKind: Record<string, { calls: number; inputTokens: number; usd: number }>
+}
+
+const SPEND_NAMES: Record<string, string> = { tidy: 'Tidy-up', ask: 'Ask Claude', memory: 'Memory' }
+
+/** Thousands are what this pane is made of, and 49403 is harder to read than 49.4k. */
+function short({ n }: { n: number }): string {
+	if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
+	if (n >= 1_000) return (n / 1_000).toFixed(1) + 'k'
+	return String(n)
+}
+
+/** Below a tenth of a cent a rounded figure reads as zero, which is not the same as free. */
+function money({ usd }: { usd: number }): string {
+	if (usd === 0) return '$0'
+	return usd < 0.01 ? '$' + usd.toFixed(4) : '$' + usd.toFixed(2)
+}
+
+function drawTotals({ id, label, sum }: { id: string; label: string; sum: SpendTotalsShown }) {
+	const head = $('spend-' + id)
+	const detail = $('spend-' + id + '-detail')
+	if (sum.calls === 0) {
+		head.textContent = label === 'Today' ? 'Nothing spent today' : 'Nothing spent yet'
+		detail.textContent = 'No model call has been made'
+		return
+	}
+	head.textContent = label + ' \u00b7 ' + money({ usd: sum.usd })
+	const kinds = Object.entries(sum.byKind)
+		.map(([kind, one]) => (SPEND_NAMES[kind] ?? kind) + ' ' + one.calls)
+		.join(' \u00b7 ')
+	const calls = sum.calls + ' call' + (sum.calls === 1 ? '' : 's')
+	detail.textContent =
+		calls +
+		' \u00b7 ' +
+		short({ n: sum.inputTokens }) +
+		' in \u00b7 ' +
+		short({ n: sum.outputTokens }) +
+		' out' +
+		(kinds === '' ? '' : ' \u00b7 ' + kinds)
+}
+
+let spendLines: SpendShown[] = []
+
+function drawSpend() {
+	const n = spendLines.length
+	$('spend-count').textContent = n === 0 ? 'Calls' : n + (n === 1 ? ' call' : ' calls')
+	const list = $('spend')
+	list.textContent = ''
+	if (spendLines.length === 0) {
+		list.append(emptyNote({ text: 'Nothing has reached a model yet' }))
+		return
+	}
+	for (const line of spendLines) {
+		const input = line.inputTokens + line.cacheWriteTokens + line.cacheReadTokens
+		const item = element({ tag: 'div', className: 'item' })
+		const body = element({ tag: 'div', className: 'body' })
+		const headline =
+			short({ n: input }) +
+			' in \u00b7 ' +
+			short({ n: line.outputTokens }) +
+			' out' +
+			(line.usd == null ? '' : ' \u00b7 ' + money({ usd: line.usd }))
+		body.append(element({ tag: 'b', text: headline }))
+		const meta = element({ tag: 'div', className: 'meta' })
+		meta.append(element({ tag: 'span', className: 'tag', text: SPEND_NAMES[line.kind] ?? line.kind }))
+		meta.append(element({ tag: 'span', text: line.model }))
+		// The ratio is the whole argument of this pane, so it goes on every row rather than in a summary.
+		if (line.textChars > 0) {
+			meta.append(element({ tag: 'span', text: line.textChars + ' characters sent' }))
+		}
+		if (line.isLean === true) meta.append(element({ tag: 'span', text: 'lean' }))
+		meta.append(element({ tag: 'span', text: (line.ms / 1000).toFixed(1) + 's' }))
+		meta.append(element({ tag: 'span', text: when({ at: line.at }) }))
+		body.append(meta)
+		item.append(body)
+		list.append(item)
+	}
+}
+
+$<HTMLButtonElement>('refresh-spend').addEventListener('click', () => send({ input: { type: 'spend' } }))
+$<HTMLButtonElement>('open-spend').addEventListener('click', () => send({ input: { type: 'open', what: 'spend' } }))
+$<HTMLButtonElement>('clear-spend').addEventListener('click', () => send({ input: { type: 'clearSpend' } }))
+$<HTMLInputElement>('tidy-lean').addEventListener('change', (e) =>
+	save({ change: { isTidyLeanPrompt: (e.target as HTMLInputElement).checked } }),
+)
+$<HTMLSelectElement>('tidy-model').addEventListener('change', (e) =>
+	save({ change: { tidyModel: (e.target as HTMLSelectElement).value as Config['tidyModel'] } }),
+)
 
 $<HTMLInputElement>('history-search').addEventListener('input', () => drawCaptures())
 $<HTMLButtonElement>('refresh-history').addEventListener('click', () => send({ input: { type: 'captures' } }))

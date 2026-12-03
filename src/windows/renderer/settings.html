@@ -1162,6 +1162,9 @@
 				<button data-pane="history">
 					<svg><use href="#i-clock" /></svg>History
 				</button>
+				<button data-pane="cost">
+					<svg><use href="#i-gauge" /></svg>Cost
+				</button>
 				<button data-pane="memory">
 					<svg><use href="#i-memory" /></svg>Memory
 				</button>
@@ -1907,6 +1910,97 @@
 							</div>
 						</div>
 						<div class="card history" id="history"></div>
+					</div>
+				</section>
+
+				<!-- Cost ───────────────────────────────────────────────────────── -->
+				<section class="pane" data-pane="cost">
+					<div class="note" style="padding: 0 2px">
+						What Bol's model calls have cost. Most of Bol spends nothing and that is the design:
+						a dictation makes no model call at all, and a task goes to your endpoint as raw text
+						for it to shape. Only the tidy-up pass and Ask Claude reach a model.
+					</div>
+
+					<div>
+						<div class="group-head">
+							<h2>Today</h2>
+							<div class="trailing">
+								<button class="btn" id="refresh-spend">Refresh</button>
+							</div>
+						</div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-gauge" /></svg>
+									<div>
+										<b id="spend-today">Nothing spent yet</b
+										><span id="spend-today-detail">No model call has been made today</span>
+									</div>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-clock" /></svg>
+									<div>
+										<b id="spend-all">All time</b
+										><span id="spend-all-detail">Since the ledger was first written</span>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head"><h2>What a tidy-up is allowed to carry</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-wand" /></svg>
+									<div>
+										<b>Send only what the job needs</b
+										><span
+											>Measured on a 40-word dictation: 49,400 tokens becomes 27,900, and
+											the answer lands 1.7 s sooner</span
+										>
+									</div>
+								</div>
+								<div class="control">
+									<label class="switch"
+										><input type="checkbox" id="tidy-lean" /><span></span
+									></label>
+								</div>
+							</div>
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-sparkle" /></svg>
+									<div>
+										<b>Model</b><span>Haiku is the point of the feature; the rest are here to measure</span>
+									</div>
+								</div>
+								<div class="control">
+									<select id="tidy-model">
+										<option value="haiku">Haiku</option>
+										<option value="sonnet">Sonnet</option>
+										<option value="opus">Opus</option>
+									</select>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							The tidy-up itself is switched on under Dictation. Turning it off is what makes it
+							free; everything here only decides what a call carries once you have asked for one.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head">
+							<h2 id="spend-count">Calls</h2>
+							<div class="trailing">
+								<button class="btn" id="open-spend">Open the file</button>
+								<button class="btn" id="clear-spend">Clear</button>
+							</div>
+						</div>
+						<div class="card history" id="spend"></div>
 					</div>
 				</section>
 

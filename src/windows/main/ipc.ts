@@ -2,6 +2,7 @@
 // adding a message is one case in two switches.
 
 import type { Config } from './config'
+import type { SpendLine, SpendTotals } from './spend'
 import type { HealthItem } from './health'
 import type { McpEntry } from './mcp-config'
 
@@ -174,12 +175,18 @@ export type SettingsEvent =
 				prompt: string
 				commands: string
 				captures: string
+				spend: string
 			}
 			workspaceDefault: string
 			/** Your home folder, so Settings can write the short `~\...` form of a path. */
 			home: string
 	  }
 	| { type: 'plan'; limits: PlanLimit[] | null; error?: string; isLoading?: boolean }
+	/**
+	 * What Bol's model calls have cost (spend.ts). Most of Bol spends nothing, so this is mostly a way of
+	 * seeing that -- and of watching one switch move one number, which is the only honest way to judge it.
+	 */
+	| { type: 'spend'; lines: SpendLine[]; today: SpendTotals; all: SpendTotals }
 	| { type: 'brain'; state: 'ready' | 'restarting' }
 	| { type: 'dictations'; records: DictationRecord[] }
 	| { type: 'memories'; items: MemoryItem[] }
@@ -207,6 +214,8 @@ export type SettingsInput =
 	| { type: 'ready' }
 	| { type: 'save'; config: Partial<Config> }
 	| { type: 'plan' }
+	| { type: 'spend' }
+	| { type: 'clearSpend' }
 	| { type: 'dictations' }
 	| { type: 'memories' }
 	| { type: 'clearDictations' }
@@ -216,7 +225,18 @@ export type SettingsInput =
 	| { type: 'copy'; text: string }
 	| {
 			type: 'open'
-			what: 'folder' | 'log' | 'mcp' | 'memory' | 'config' | 'usage' | 'sound' | 'prompt' | 'commands' | 'captures'
+			what:
+				| 'folder'
+				| 'log'
+				| 'mcp'
+				| 'memory'
+				| 'config'
+				| 'usage'
+				| 'sound'
+				| 'prompt'
+				| 'commands'
+				| 'captures'
+				| 'spend'
 	  }
 	| { type: 'pickWorkspace' }
 	| { type: 'launchAtLogin'; isOn: boolean }

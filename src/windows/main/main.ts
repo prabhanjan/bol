@@ -20,7 +20,7 @@ import {
 	Tray,
 } from 'electron'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { readdir, readFile, rm } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
@@ -28,6 +28,7 @@ import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
+import { readSpend, totals as spendTotals } from './spend'
 import {
 	describe,
 	needsConfirmation,
@@ -71,6 +72,7 @@ import { log } from './log'
 import {
 	BOL_DIR,
 	CAPTURES_FILE,
+	SPEND_FILE,
 	COMMANDS_FILE,
 	CONFIG_FILE,
 	DICTATION_FILE,
@@ -448,6 +450,7 @@ function sendSettingsConfig() {
 				prompt: PROMPT_FILE,
 				commands: COMMANDS_FILE,
 				captures: CAPTURES_FILE,
+				spend: SPEND_FILE,
 			},
 			workspaceDefault: WORKSPACE_DIR,
 			home: homedir(),
@@ -535,6 +538,24 @@ function sendSkills() {
 /** Everything Bol has heard. The one list in Settings that is not a setting: it is what was said. */
 async function sendCaptures() {
 	sendSettings({ event: { type: 'captures', items: await readCaptures() } })
+}
+
+/**
+ * Today and all time, both, because neither answers on its own: a running total stops moving and stops
+ * meaning anything, and today alone cannot tell you whether a switch you flipped last week helped.
+ */
+async function sendSpend() {
+	const lines = await readSpend()
+	const midnight = new Date()
+	midnight.setHours(0, 0, 0, 0)
+	sendSettings({
+		event: {
+			type: 'spend',
+			lines: lines.slice(0, 200),
+			today: spendTotals({ lines, since: midnight }),
+			all: spendTotals({ lines }),
+		},
+	})
 }
 
 /** `problem` is what the last edit said, which matters more than anything the file itself says. */
@@ -1454,6 +1475,7 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 						prompt: PROMPT_FILE,
 						commands: COMMANDS_FILE,
 						captures: CAPTURES_FILE,
+						spend: SPEND_FILE,
 					}[
 						input.what
 					],
@@ -1532,6 +1554,13 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'captures':
 			void sendCaptures()
+			break
+		case 'spend':
+			void sendSpend()
+			break
+		case 'clearSpend':
+			void writeFile(SPEND_FILE, '').catch(() => {})
+			void sendSpend()
 			break
 		case 'forgetCapture':
 			void forgetCapture({ at: input.at }).then(() => sendCaptures())
