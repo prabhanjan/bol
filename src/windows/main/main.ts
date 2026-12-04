@@ -651,9 +651,9 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 		dictation?.restart()
 	}
 	// Everything the brain reads from its environment needs a new brain to take effect.
-	const isBrainSetting = (['effort', 'model', 'isChromeEnabled', 'isScreenEnabled', 'workspaceDir'] as const).some(
-		(key) => change[key] !== undefined && change[key] !== before[key],
-	)
+	const isBrainSetting = (
+		['effort', 'model', 'isChromeEnabled', 'isScreenEnabled', 'workspaceDir', 'conversationHours'] as const
+	).some((key) => change[key] !== undefined && change[key] !== before[key])
 	if (isBrainSetting) restartBrain()
 	sendConfig()
 	sendSettingsConfig()
@@ -1120,6 +1120,26 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 			const action = event['action'] as ControlAction
 			void control.run({ action }).then((result) => {
 				brain?.send({ command: { type: 'controlResult', id, ...result } })
+			})
+			break
+		}
+		case 'context': {
+			// Claude Code's own numbers, and the host has nothing to add to them -- but they still cross a
+			// process boundary as plain JSON, so each list is taken only when it is actually a list.
+			const list = ({ key }: { key: string }) => (Array.isArray(event[key]) ? (event[key] as never[]) : [])
+			const count = ({ key }: { key: string }) => (typeof event[key] === 'number' ? (event[key] as number) : 0)
+			sendSettings({
+				event: {
+					type: 'context',
+					model: typeof event['model'] === 'string' ? event['model'] : 'unknown',
+					totalTokens: count({ key: 'totalTokens' }),
+					maxTokens: count({ key: 'maxTokens' }),
+					categories: list({ key: 'categories' }),
+					servers: list({ key: 'servers' }),
+					skills: list({ key: 'skills' }),
+					memory: list({ key: 'memory' }),
+					sections: list({ key: 'sections' }),
+				},
 			})
 			break
 		}
@@ -1635,6 +1655,9 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 			break
 		case 'spend':
 			void sendSpend()
+			break
+		case 'context':
+			brain?.send({ command: { type: 'contextUsage' } })
 			break
 		case 'clearSpend':
 			void writeFile(SPEND_FILE, '').catch(() => {})

@@ -1028,7 +1028,9 @@
 				<path d="M9 3v6M15 3v6M6 9h12v3a6 6 0 0 1-12 0zM12 18v3" />
 			</symbol>
 			<symbol id="i-wand" viewBox="0 0 24 24">
-				<path d="M4 20L16 8M14 4l1.2 2.8L18 8l-2.8 1.2L14 12l-1.2-2.8L10 8l2.8-1.2zM19 14l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" />
+				<path
+					d="M4 20L16 8M14 4l1.2 2.8L18 8l-2.8 1.2L14 12l-1.2-2.8L10 8l2.8-1.2zM19 14l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z"
+				/>
 			</symbol>
 			<symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5" /></symbol>
 			<symbol id="i-note" viewBox="0 0 24 24">
@@ -1354,8 +1356,8 @@
 							</div>
 						</div>
 						<div class="note">
-							Extra tools for Bol, kept in <code>~\.bol\mcp.json</code> in the same format as Claude
-							Code, Claude Desktop and Cursor. Changes apply right away, even mid-conversation.
+							Extra tools for Bol, kept in <code>~\.bol\mcp.json</code> in the same format as Claude Code,
+							Claude Desktop and Cursor. Changes apply right away, even mid-conversation.
 						</div>
 					</div>
 
@@ -1597,9 +1599,9 @@
 						</div>
 						<div class="note">
 							What Haiku is told to do with the words before they are typed. It gets one job and a short
-							leash: if it takes more than eight seconds, says nothing, or comes back with something
-							that is not plausibly the same sentence tidied, you get the words exactly as they were
-							heard. A dictation is never lost to a cleanup.
+							leash: if it takes more than eight seconds, says nothing, or comes back with something that
+							is not plausibly the same sentence tidied, you get the words exactly as they were heard. A
+							dictation is never lost to a cleanup.
 						</div>
 					</div>
 
@@ -1630,15 +1632,15 @@
 						<div class="card" id="word-editor" hidden></div>
 						<div class="words" id="dictionary"></div>
 						<div class="note">
-							Names, products, anything a recognizer has never met. Each word does two jobs: it is sent
-							to the speech engine before you talk, so it stops guessing — and it is applied to the
-							transcript afterwards, so the spelling and capitals come out as you typed them here.
-							Click a word to add what it has been <b>heard as</b> instead; that only helps once the
-							engine has written something, which is why it is worth filling in only when you have seen
-							it happen. Case is ignored and only whole words match, so <code>cat</code> leaves
+							Names, products, anything a recognizer has never met. Each word does two jobs: it is sent to
+							the speech engine before you talk, so it stops guessing — and it is applied to the
+							transcript afterwards, so the spelling and capitals come out as you typed them here. Click a
+							word to add what it has been <b>heard as</b> instead; that only helps once the engine has
+							written something, which is why it is worth filling in only when you have seen it happen.
+							Case is ignored and only whole words match, so <code>cat</code> leaves
 							<code>category</code> alone, and a longer phrase wins over a shorter one —
-							<code>claude code</code> and <code>claude</code> can both be here. No model call either
-							way: it is a list, not a judgement.
+							<code>claude code</code> and <code>claude</code> can both be here. No model call either way:
+							it is a list, not a judgement.
 						</div>
 					</div>
 				</section>
@@ -1673,10 +1675,10 @@
 							</div>
 						</div>
 						<div class="note">
-							Click a shortcut and press the new keys, or use the mouse control you want: the wheel
-							click, a thumb button, or tilting the wheel sideways. Esc cancels. A key needs a modifier
-							(Ctrl, Alt, Shift or the Windows key) unless it is a function key. Bol never takes a mouse
-							event away from the app under the pointer, so clicking and scrolling carry on as usual.
+							Click a shortcut and press the new keys, or use the mouse control you want: the wheel click,
+							a thumb button, or tilting the wheel sideways. Esc cancels. A key needs a modifier (Ctrl,
+							Alt, Shift or the Windows key) unless it is a function key. Bol never takes a mouse event
+							away from the app under the pointer, so clicking and scrolling carry on as usual.
 						</div>
 					</div>
 
@@ -1686,10 +1688,7 @@
 							<div class="row">
 								<div class="label">
 									<svg><use href="#i-enter" /></svg>
-									<div>
-										<b>Send</b
-										><span>Press the shortcut again; pauses never send</span>
-									</div>
+									<div><b>Send</b><span>Press the shortcut again; pauses never send</span></div>
 								</div>
 								<div class="control"><span class="caps" id="talk-keys-2"></span></div>
 							</div>
@@ -1784,8 +1783,8 @@
 							</div>
 						</div>
 						<div class="note">
-							When what you said starts with one of these phrases, Bol runs it and stops: no model
-							call, nothing typed, nothing spent. Anything after the phrase is passed on as
+							When what you said starts with one of these phrases, Bol runs it and stops: no model call,
+							nothing typed, nothing spent. Anything after the phrase is passed on as
 							<code>{{rest}}</code>, and a <code>run</code> can also read it from
 							<code>$env:BOL_SAID</code>. Only the shortcut ending looks for a phrase — press ✓ or an
 							action button and the same words are just words. Kept in
@@ -1805,7 +1804,9 @@
 									<div><b>Task</b><span>Shaped by Claude, then sent to your endpoint</span></div>
 								</div>
 								<div class="control">
-									<label class="switch"><input type="checkbox" id="action-task" /><span></span></label>
+									<label class="switch"
+										><input type="checkbox" id="action-task" /><span></span
+									></label>
 								</div>
 							</div>
 							<div class="row">
@@ -1814,7 +1815,9 @@
 									<div><b>Memory</b><span>Structured, then kept in the memory folder</span></div>
 								</div>
 								<div class="control">
-									<label class="switch"><input type="checkbox" id="action-memory" /><span></span></label>
+									<label class="switch"
+										><input type="checkbox" id="action-memory" /><span></span
+									></label>
 								</div>
 							</div>
 							<div class="row">
@@ -1859,10 +1862,10 @@
 						</div>
 						<div class="note">
 							The capture goes to Tasker as one work item, deduped on its own id so a resend cannot
-							double-file. Bol sends the words and where they came from and nothing else — what the
-							note means, and whether it is one task or three, is Tasker’s own prompt to run on
-							ingest. The token is kept in <code>~\.bol\windows.json</code>, never logged, and goes
-							nowhere but the Authorization header.
+							double-file. Bol sends the words and where they came from and nothing else — what the note
+							means, and whether it is one task or three, is Tasker’s own prompt to run on ingest. The
+							token is kept in <code>~\.bol\windows.json</code>, never logged, and goes nowhere but the
+							Authorization header.
 						</div>
 					</div>
 
@@ -1872,16 +1875,16 @@
 							<div class="editor"><textarea id="memory-instruction" spellcheck="false"></textarea></div>
 						</div>
 						<div class="note">
-							How something said out loud is turned into something worth keeping. What it writes lands
-							in the memory folder, which the Memory pane lists.
+							How something said out loud is turned into something worth keeping. What it writes lands in
+							the memory folder, which the Memory pane lists.
 						</div>
 					</div>
 				</section>
 
 				<section class="pane" data-pane="history">
 					<div class="note" style="padding: 0 2px">
-						Everything Bol has heard and what it did with each one, dropped captures included. It
-						never leaves this machine.
+						Everything Bol has heard and what it did with each one, dropped captures included. It never
+						leaves this machine.
 					</div>
 					<div style="display: flex; gap: 8px; align-items: center">
 						<label class="search">
@@ -1916,9 +1919,10 @@
 				<!-- Cost ───────────────────────────────────────────────────────── -->
 				<section class="pane" data-pane="cost">
 					<div class="note" style="padding: 0 2px">
-						What Bol's model calls have cost. Most of Bol spends nothing and that is the design:
-						a dictation makes no model call at all, and a task goes to your endpoint as raw text
-						for it to shape. Only the tidy-up pass and Ask Claude reach a model.
+						What Bol's model calls have cost. Most of Bol spends nothing and that is the design: a dictation
+						makes no model call at all, and filing a task goes to your endpoint as raw text for it to shape.
+						What reaches a model is the tidy-up pass, Ask Claude and the work it hands to a task, and the
+						compaction Bol runs on its own conversation unasked.
 					</div>
 
 					<div>
@@ -1951,6 +1955,38 @@
 					</div>
 
 					<div>
+						<div class="group-head"><h2>What an ask carries</h2></div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-clock" /></svg>
+									<div>
+										<b>Keep the conversation for</b
+										><span id="conversation-blurb"
+											>Measured here: an ask carried 102,300 tokens, 83,300 of which were the
+											conversation so far. Everything else together is about 19,000.</span
+										>
+									</div>
+								</div>
+								<div class="control">
+									<select id="conversation-hours">
+										<option value="0">Nothing — each ask on its own</option>
+										<option value="1">An hour</option>
+										<option value="4">Four hours</option>
+										<option value="24">A day</option>
+										<option value="168">A week</option>
+									</select>
+								</div>
+							</div>
+						</div>
+						<div class="note">
+							Forgetting is the whole saving, and the whole cost: on its own, an ask is about five times
+							cheaper and cannot answer "what about the second one". Changing this restarts the engine and
+							leaves the conversation you are in; Threads keeps it either way.
+						</div>
+					</div>
+
+					<div>
 						<div class="group-head"><h2>What a tidy-up is allowed to carry</h2></div>
 						<div class="card">
 							<div class="row">
@@ -1959,22 +1995,21 @@
 									<div>
 										<b>Send only what the job needs</b
 										><span
-											>Measured on a 40-word dictation: 49,400 tokens becomes 27,900, and
-											the answer lands 1.7 s sooner</span
+											>Measured on a 40-word dictation: 49,400 tokens becomes 27,900, and the
+											answer lands 1.7 s sooner</span
 										>
 									</div>
 								</div>
 								<div class="control">
-									<label class="switch"
-										><input type="checkbox" id="tidy-lean" /><span></span
-									></label>
+									<label class="switch"><input type="checkbox" id="tidy-lean" /><span></span></label>
 								</div>
 							</div>
 							<div class="row">
 								<div class="label">
 									<svg><use href="#i-sparkle" /></svg>
 									<div>
-										<b>Model</b><span>Haiku is the point of the feature; the rest are here to measure</span>
+										<b>Model</b
+										><span>Haiku is the point of the feature; the rest are here to measure</span>
 									</div>
 								</div>
 								<div class="control">
@@ -1987,8 +2022,37 @@
 							</div>
 						</div>
 						<div class="note">
-							The tidy-up itself is switched on under Dictation. Turning it off is what makes it
-							free; everything here only decides what a call carries once you have asked for one.
+							The tidy-up itself is switched on under Dictation. Turning it off is what makes it free;
+							everything here only decides what a call carries once you have asked for one.
+						</div>
+					</div>
+
+					<div>
+						<div class="group-head">
+							<h2>Where an ask's context goes</h2>
+							<div class="trailing">
+								<button class="btn" id="refresh-context">Measure</button>
+							</div>
+						</div>
+						<div class="card">
+							<div class="row">
+								<div class="label">
+									<svg><use href="#i-gauge" /></svg>
+									<div>
+										<b id="context-total">Not measured yet</b
+										><span id="context-detail"
+											>Ask Claude carries the whole Claude Code session. This is what is in
+											it.</span
+										>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="card history" id="context"></div>
+						<div class="note">
+							Estimated from the running conversation, not re-counted through the model, so opening this
+							costs nothing. The rows are the things that can be switched off: a connector under
+							Assistant, Chrome under Abilities, the model itself under Assistant.
 						</div>
 					</div>
 

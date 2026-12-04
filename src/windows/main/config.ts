@@ -87,6 +87,19 @@ export const Config = z.object({
 	 */
 	isTidyLeanPrompt: z.boolean().default(true),
 	/**
+	 * How long a conversation is kept before the next question starts a new one. This is the one real
+	 * lever on what an ask costs, and the Cost pane is what found it: measured on this machine, an ask
+	 * carried 102,290 tokens, of which 83,300 were the conversation so far. Everything else together --
+	 * the system prompt, the tools, the skills, the memory index -- is about 19,000, and the connectors
+	 * are deferred, which is to say nearly free. So the price of an ask is mostly the price of
+	 * remembering, and this is where that gets decided rather than assumed.
+	 *
+	 * 0 means every ask starts fresh: five times cheaper and unable to answer "what about the second one".
+	 * A day is the default because a conversation that forgets between questions is a worse assistant,
+	 * and that trade is the user's to make, not this file's.
+	 */
+	conversationHours: z.number().min(0).max(720).default(24),
+	/**
 	 * What a capture has to have before Bol acts on it (router.ts). A trigger you did not speak into
 	 * should feel like nothing happened, because nothing did.
 	 */

@@ -21,6 +21,7 @@ export type BrainCommand =
 	| { type: 'reset' }
 	| { type: 'continue'; sessionId: string }
 	| { type: 'mcpStatus' }
+	| { type: 'contextUsage' }
 	| { type: 'mcpSignIn'; name: string }
 	| { type: 'forgetThread'; sessionId: string }
 	| { type: 'messageTask'; job: string; text: string }
@@ -81,6 +82,7 @@ export class Brain {
 				BOL_MODEL: config.model,
 				BOL_CHROME: config.isChromeEnabled ? '1' : '0',
 				BOL_SCREEN: config.isScreenEnabled ? 'auto' : 'off',
+				BOL_CONVERSATION_HOURS: String(config.conversationHours),
 			},
 		}) as ChildProcessWithoutNullStreams
 		this.child = child

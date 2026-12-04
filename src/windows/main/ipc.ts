@@ -22,7 +22,7 @@ export type HostEvent =
 			speechRate: number
 			/** Play a tick when the microphone opens and closes. */
 			isTickEnabled: boolean
-		}
+	  }
 	/** Open the bar and start capturing. */
 	| { type: 'listen' }
 	/**
@@ -66,7 +66,7 @@ export type WindowEvent =
 			how: 'dictate' | 'copy' | 'ask' | 'task'
 			/** The words as they stand on the bar, when they were edited by hand there. */
 			text?: string
-		}
+	  }
 	/**
 	 * The transcript was clicked, or the editing of it finished: the one case where the bar is allowed the
 	 * keyboard, since by then the capture is over and there is no paste racing a focus change.
@@ -116,9 +116,7 @@ export type SkillItem = { name: string; description: string }
 /** Where a capture can be sent from the bar instead of being dictated. */
 export type ActionButton = 'task' | 'memory' | 'ask'
 
-export type CommandAction =
-	| { kind: 'open'; target: string }
-	| { kind: 'run'; command: string; cwd: string | null }
+export type CommandAction = { kind: 'open'; target: string } | { kind: 'run'; command: string; cwd: string | null }
 
 /** A command as Settings edits it. The host turns it into the shape commands.json is written in. */
 export type CommandDraft = {
@@ -189,6 +187,21 @@ export type SettingsEvent =
 	 * seeing that -- and of watching one switch move one number, which is the only honest way to judge it.
 	 */
 	| { type: 'spend'; lines: SpendLine[]; today: SpendTotals; all: SpendTotals }
+	/**
+	 * What the thread's context window is made of, by weight. The ledger says what a turn cost; this says
+	 * where it went -- and the rows are the things that can actually be switched off, which is the point.
+	 */
+	| {
+			type: 'context'
+			model: string
+			totalTokens: number
+			maxTokens: number
+			categories: { id: string | null; name: string; tokens: number; kind: string }[]
+			servers: { name: string; tokens: number; tools: number }[]
+			skills: { name: string; tokens: number }[]
+			memory: { path: string; tokens: number }[]
+			sections: { name: string; tokens: number }[]
+	  }
 	| { type: 'brain'; state: 'ready' | 'restarting' }
 	| { type: 'dictations'; records: DictationRecord[] }
 	| { type: 'memories'; items: MemoryItem[] }
@@ -218,6 +231,7 @@ export type SettingsInput =
 	| { type: 'plan' }
 	| { type: 'spend' }
 	| { type: 'clearSpend' }
+	| { type: 'context' }
 	| { type: 'dictations' }
 	| { type: 'memories' }
 	| { type: 'clearDictations' }

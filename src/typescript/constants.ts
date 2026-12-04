@@ -22,7 +22,24 @@ export const TASKS_FILE = join(BOL_DIR, 'tasks.jsonl')
 export const WORKSPACE_DIR = join(BOL_DIR, 'workspace')
 export const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
 /** A conversation idle this long is left behind: the next request starts a new one (it can still be continued from Threads). */
-export const IDLE_CONVERSATION_MS = 24 * 60 * 60 * 1000
+/**
+ * How long a conversation is kept before the next question starts a new one (Settings -> Cost). Zero means
+ * every ask starts fresh, which is the cheapest Bol can be and the least able to follow a thread: measured
+ * here, an ask carried 102,290 tokens of which 83,300 were the conversation so far.
+ */
+const conversationHours = process.env.BOL_CONVERSATION_HOURS
+export const IDLE_CONVERSATION_MS =
+	z
+		.number()
+		.min(0)
+		.max(720)
+		.catch(24)
+		// Not `Number(...)` on its own: an unset variable is NaN and falls to the default, but an empty one
+		// is 0, and zero here means "forget between every question" -- not a thing to arrive at by accident.
+		.parse(conversationHours == null || conversationHours.trim() === '' ? NaN : Number(conversationHours)) *
+	60 *
+	60 *
+	1000
 // Instructions appended to Claude Code's system prompt. Editable in Settings → Assistant;
 // the built-in default is written next to it so the app can show and restore it.
 export const PROMPT_FILE = join(BOL_DIR, 'system_prompt.md')

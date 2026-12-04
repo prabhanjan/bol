@@ -579,6 +579,77 @@ class Conversation {
 	}
 
 	/** Tells the app which skills Bol can use (the user's, plugins' and projects', not Claude Code's own commands). */
+	/**
+	 * Where the context goes, category by category: the only answer to "why does a one-word question cost
+	 * ninety thousand tokens" that is not a guess. Claude Code already computes it for its own /context
+	 * card; this hands the same numbers to Settings rather than estimating them a second time here.
+	 *
+	 * `summary` on purpose. `full` re-counts every category through the token-count API, which is a round
+	 * trip -- several -- every time somebody opens a pane, and the question being asked is "what is big",
+	 * which an estimate answers perfectly well.
+	 */
+	async reportContext() {
+		// Settings can ask before the session has finished starting -- opening the pane is often the first
+		// thing done after launch -- so this waits for a query rather than answering with nothing.
+		let seen: Awaited<ReturnType<NonNullable<typeof this.query>['getContextUsage']>> | null = null
+		let failure: string | null = null
+		for (const delayMs of [0, 600, 1500, 4000, 8000]) {
+			if (delayMs > 0) await Bun.sleep(delayMs)
+			if (this.isClosed) return
+			if (this.query == null) continue
+			seen = await this.query.getContextUsage({ detail: 'summary' }).catch((e: unknown) => {
+				failure = e instanceof Error ? e.message : String(e)
+				return null
+			})
+			if (seen != null) break
+		}
+		if (seen == null) {
+			// Said out loud: a pane that stays on "Measuring…" with nothing in the log is unanswerable.
+			log({ msg: `context usage unavailable${failure == null ? '' : `: ${failure}`}` })
+			return
+		}
+		const top = <T extends { tokens: number }>({ list, keep }: { list: T[]; keep: number }) =>
+			[...list]
+				.sort((a, b) => b.tokens - a.tokens)
+				.filter((one) => one.tokens > 0)
+				.slice(0, keep)
+		// Forty connectors listed one tool at a time is not a thing anybody reads; a server is the unit
+		// you can actually switch off, so that is the unit it is counted in.
+		const byServer = new Map<string, { name: string; tokens: number; tools: number }>()
+		for (const tool of seen.mcpTools) {
+			const server = byServer.get(tool.serverName) ?? { name: tool.serverName, tokens: 0, tools: 0 }
+			server.tokens += tool.tokens
+			server.tools += 1
+			byServer.set(tool.serverName, server)
+		}
+		for (const one of seen.mcpInstructions ?? []) {
+			const server = byServer.get(one.serverName) ?? { name: one.serverName, tokens: 0, tools: 0 }
+			server.tokens += one.tokens
+			byServer.set(one.serverName, server)
+		}
+		emit({
+			type: 'context',
+			model: seen.model,
+			totalTokens: seen.totalTokens,
+			maxTokens: seen.rawMaxTokens,
+			categories: seen.categories
+				.filter((one) => one.tokens > 0 && one.kind !== 'free')
+				.map((one) => ({ id: one.id ?? null, name: one.name, tokens: one.tokens, kind: one.kind })),
+			servers: top({ list: [...byServer.values()], keep: 12 }),
+			// `skills` is a summary with the per-skill rows inside it, not a list. Only the rows are of use:
+			// a count of how many skills exist says nothing about which one is heavy.
+			skills: top({ list: seen.skills?.skillFrontmatter ?? [], keep: 12 }).map((one) => ({
+				name: one.name,
+				tokens: one.tokens,
+			})),
+			memory: top({ list: seen.memoryFiles, keep: 8 }).map((one) => ({ path: one.path, tokens: one.tokens })),
+			sections: top({ list: seen.systemPromptSections ?? [], keep: 12 }).map((one) => ({
+				name: one.name,
+				tokens: one.tokens,
+			})),
+		})
+	}
+
 	async reportSkills() {
 		const commands = await this.query?.supportedCommands().catch(() => null)
 		if (commands == null) return
@@ -881,6 +952,8 @@ async function resumeId({ origin }: { origin: Origin }): Promise<string | undefi
 		case 'fresh':
 			return undefined
 		case 'resume': {
+			// Nothing is kept: every ask is its own conversation, and there is nothing to look up.
+			if (IDLE_CONVERSATION_MS === 0) return undefined
 			const id = (await readFile(SESSION_FILE, 'utf8').catch(() => '')).trim()
 			if (id === '') return undefined
 			const last = await lastActivity({ sessionId: id })
@@ -963,6 +1036,12 @@ export async function reloadCustomServers() {
 }
 
 /** Settings asked how the MCP servers are doing. */
+/** Settings asked what the context is made of. Only the thread has one worth looking at. */
+export async function requestContext() {
+	ensureSession()
+	await foreground?.reportContext()
+}
+
 export async function requestMcpStatus() {
 	ensureSession()
 	const custom = await loadCustomServers()
@@ -974,11 +1053,15 @@ export function ensureSession() {
 	if (foreground == null) startForeground({ origin: { kind: 'resume' } })
 }
 
-/** The one-day rule: a thread idle that long is left behind, and the next request starts a new one. */
+/**
+ * A thread idle longer than the conversation's keep time is left behind, and the next request starts a
+ * new one. A keep time of zero leaves it behind every time, which is the point of offering zero.
+ */
 function leaveIdleConversation() {
 	if (foreground == null || foreground.request != null) return
 	const idleMs = Date.now() - foreground.lastActivityAt
-	if (foreground.sessionId == null || idleMs <= IDLE_CONVERSATION_MS) return
+	if (foreground.sessionId == null) return
+	if (IDLE_CONVERSATION_MS > 0 && idleMs <= IDLE_CONVERSATION_MS) return
 	log({
 		msg: `session ${foreground.sessionId} idle for ${Math.round(idleMs / 3_600_000)}h, starting a new conversation`,
 	})

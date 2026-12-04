@@ -16,6 +16,7 @@ import {
 	loadTasks,
 	messageTask,
 	reloadCustomServers,
+	requestContext,
 	requestMcpStatus,
 	resetSession,
 	say,
@@ -59,6 +60,9 @@ rl.on('line', async (line) => {
 			break
 		case 'mcpStatus':
 			await requestMcpStatus()
+			break
+		case 'contextUsage':
+			await requestContext()
 			break
 		case 'mcpSignIn':
 			await signInToServer({ name: cmd.name })

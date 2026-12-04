@@ -2,7 +2,7 @@
 //
 // stdin  (from app): {type:"say", text, seq} | {type:"messageTask", job, text} | {type:"stopTask", job}
 //                    | {type:"interrupt"} | {type:"reset"} | {type:"continue", sessionId}
-//                    | {type:"mcpSignIn", name}
+//                    | {type:"mcpSignIn", name} | {type:"contextUsage"}
 //                    | {type:"forgetThread", sessionId}: the user deleted that thread (and its tasks)
 // stdout (to app):   {type:"ready"} | {type:"tool", name, summary} | {type:"text", text}
 //                    | {type:"result", text, isError, isInterrupted?, isDelegated?}
@@ -10,6 +10,8 @@
 //                    | {type:"idle", seq} | {type:"control", id, action}
 //                    | {type:"mcpStatus", servers: [{name, status, error, source, tools}], problems: [{name, error}]}
 //                    | {type:"task", job, name, status, sessionId}: a task started, was messaged, finished or stopped
+//                    | {type:"context", model, totalTokens, maxTokens, categories, servers, skills,
+//                       memory, sections}: what the thread's context window is made of, by weight
 //                    | {type:"spend", kind, model, inputTokens, cacheWriteTokens, cacheReadTokens,
 //                       outputTokens, usd, ms, textChars}: what one turn cost (the host keeps the ledger)
 //                    | {type:"skills", skills: [{name, description, argumentHint}]}: the skills Bol can use
@@ -33,6 +35,7 @@ export const Command = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('reset') }),
 	z.object({ type: z.literal('continue'), sessionId: z.string().regex(/^[0-9a-f-]{36}$/) }),
 	z.object({ type: z.literal('mcpStatus') }),
+	z.object({ type: z.literal('contextUsage') }),
 	z.object({ type: z.literal('mcpSignIn'), name: z.string().min(1) }),
 	z.object({ type: z.literal('forgetThread'), sessionId: z.string().regex(/^[0-9a-f-]{36}$/) }),
 	z.object({

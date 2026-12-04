@@ -1031,6 +1031,7 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('tidy').checked = event.config.isTidyEnabled
 			$<HTMLInputElement>('tidy-lean').checked = event.config.isTidyLeanPrompt
 			$<HTMLSelectElement>('tidy-model').value = event.config.tidyModel
+			$<HTMLSelectElement>('conversation-hours').value = String(event.config.conversationHours)
 			$<HTMLTextAreaElement>('tidy-instruction').value = event.config.tidyInstruction
 			$<HTMLInputElement>('dictation').checked = event.config.isDictationEnabled
 			// Two pickers, one setting: Dictation has one and Shortcuts lists it alongside the others.
@@ -1086,6 +1087,42 @@ window.bolSettings.onEvent((event) => {
 			armed = null
 			drawMemories()
 			break
+		case 'context': {
+			const list = $('context')
+			list.textContent = ''
+			$('context-total').textContent =
+				short({ n: event.totalTokens }) + ' of ' + short({ n: event.maxTokens }) + ' in the window'
+			$('context-detail').textContent =
+				'On ' + event.model + '. Every ask re-sends all of it; a reply adds to it.'
+			// Deferred rows are named as such because they are not in the window: a tool whose schema is
+			// only a name until it is used costs almost nothing, which is the one thing worth knowing.
+			contextGroup({
+				title: 'By category',
+				rows: event.categories.map((one) => ({
+					name: one.kind === 'deferred' ? one.name + ' (not in the window)' : one.name,
+					tokens: one.tokens,
+				})),
+			})
+			contextGroup({
+				title: 'Connectors',
+				rows: event.servers.map((one) => ({
+					name: one.name + ' · ' + one.tools + ' tools',
+					tokens: one.tokens,
+				})),
+				note: 'Switch one off under Assistant → MCP',
+			})
+			contextGroup({ title: 'Skills', rows: event.skills })
+			contextGroup({
+				title: 'Memory',
+				rows: event.memory.map((one) => ({
+					name: one.path.split(/[\/]/).pop() ?? one.path,
+					tokens: one.tokens,
+				})),
+			})
+			contextGroup({ title: 'System prompt', rows: event.sections })
+			if (list.textContent === '') list.append(emptyNote({ text: 'Claude Code reported nothing to break down' }))
+			break
+		}
 		case 'spend':
 			spendLines = event.lines
 			drawTotals({ id: 'today', label: 'Today', sum: event.today })
@@ -1550,9 +1587,46 @@ $<HTMLButtonElement>('clear-spend').addEventListener('click', () => send({ input
 $<HTMLInputElement>('tidy-lean').addEventListener('change', (e) =>
 	save({ change: { isTidyLeanPrompt: (e.target as HTMLInputElement).checked } }),
 )
+$<HTMLSelectElement>('conversation-hours').addEventListener('change', (e) =>
+	save({ change: { conversationHours: Number((e.target as HTMLSelectElement).value) } }),
+)
 $<HTMLSelectElement>('tidy-model').addEventListener('change', (e) =>
 	save({ change: { tidyModel: (e.target as HTMLSelectElement).value as Config['tidyModel'] } }),
 )
+
+// Where it goes ─────────────────────────────────────────────────────────────
+//
+// The ledger says what a turn cost. This says what the turn was carrying, which is the only version of
+// the question anybody can act on: every row here is a thing that can be switched off somewhere else.
+
+type ContextRowShown = { name: string; tokens: number }
+
+function contextGroup({ title, rows, note }: { title: string; rows: ContextRowShown[]; note?: string }) {
+	const list = $('context')
+	if (rows.length === 0) return
+	const head = element({ tag: 'div', className: 'item' })
+	const headBody = element({ tag: 'div', className: 'body' })
+	headBody.append(element({ tag: 'b', text: title }))
+	if (note != null) {
+		const meta = element({ tag: 'div', className: 'meta' })
+		meta.append(element({ tag: 'span', text: note }))
+		headBody.append(meta)
+	}
+	head.append(headBody)
+	list.append(head)
+	for (const row of rows) {
+		const item = element({ tag: 'div', className: 'item' })
+		const body = element({ tag: 'div', className: 'body' })
+		body.append(element({ tag: 'b', text: short({ n: row.tokens }) + ' · ' + row.name }))
+		item.append(body)
+		list.append(item)
+	}
+}
+
+$<HTMLButtonElement>('refresh-context').addEventListener('click', () => {
+	$('context-total').textContent = 'Measuring…'
+	send({ input: { type: 'context' } })
+})
 
 $<HTMLInputElement>('history-search').addEventListener('input', () => drawCaptures())
 $<HTMLButtonElement>('refresh-history').addEventListener('click', () => send({ input: { type: 'captures' } }))
