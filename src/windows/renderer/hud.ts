@@ -40,13 +40,13 @@ let hotkey = ''
 
 const ACTION_LABELS: Record<string, string> = { task: 'Task', memory: 'Memory', ask: 'Ask Claude' }
 /** The ones that go anywhere yet. The rest are drawn and disabled: the bar keeps its shape. */
-const ACTION_READY = new Set(['ask', 'task'])
+const ACTION_READY = new Set(['ask', 'task', 'memory'])
 
 /**
  * A ring round the button words from this app usually go to (preferred.ts). It is drawn, not pressed:
  * the ending is still whichever button you choose, or the shortcut's own if you choose none.
  */
-function suggest({ ending }: { ending: 'copy' | 'ask' | 'task' }) {
+function suggest({ ending }: { ending: 'copy' | 'ask' | 'task' | 'memory' }) {
 	const button = ending === 'copy' ? copyButton : actions.querySelector(`[data-name="${ending}"]`)
 	if (button == null) return
 	button.classList.add('is-suggested')
@@ -62,11 +62,13 @@ function drawActions({ names }: { names: string[] }) {
 		button.type = 'button'
 		button.textContent = label
 		button.dataset['name'] = name
-		if (name === 'ask' || name === 'task') {
-			button.addEventListener('click', () => end({ how: name }))
+		if (ACTION_READY.has(name)) {
+			button.addEventListener('click', () => end({ how: name as 'ask' | 'task' | 'memory' }))
 		} else {
+			// Nothing is drawn and disabled today. The branch stays for the next route: a label arrives
+			// before the route behind it does, and the bar should not change shape when it lands.
 			button.disabled = true
-			button.title = 'Waiting on settings of its own'
+			button.title = 'This one does not go anywhere yet'
 		}
 		actions.append(button)
 	}
@@ -318,7 +320,7 @@ function stopEditing() {
 }
 
 /** Ending the capture, with the words as they stand -- the edited ones when they were edited. */
-function end({ how }: { how: 'dictate' | 'copy' | 'ask' | 'task' }) {
+function end({ how }: { how: 'dictate' | 'copy' | 'ask' | 'task' | 'memory' }) {
 	const edited = isEditing ? (heard.textContent ?? '') : null
 	stopEditing()
 	send({ event: { type: 'end', how, ...(edited == null ? {} : { text: edited }) } })

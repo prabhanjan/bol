@@ -44,6 +44,7 @@ import { deliverText } from './deliver'
 import { correct } from './dictionary'
 // `Ending` is what a capture is being ended for: `dictate` is the Talk shortcut itself and the only one a
 // command phrase gets a say in, because it is the default rather than a choice; the others are buttons.
+import { remember } from './memory'
 import { readChoices, remembered, suggestion, writeChoices, type Ending, type Suggested } from './preferred'
 import { tidied } from './tidy'
 import { route, type Capture, type Decision, type RouteName } from './router'
@@ -744,8 +745,7 @@ async function openBar() {
 		// Only while it is still listening: once the bar is thinking, the choice has already been made. And
 		// only for a button the bar is drawing -- a ring round nothing is a puzzle, not a hint.
 		if (state !== 'listening') return
-		const drawn = config.actionButtons.filter((name): name is 'ask' | 'task' => name === 'ask' || name === 'task')
-		const ending = suggestion({ choices, app: front?.process ?? null, among: ['copy', ...drawn] })
+		const ending = suggestion({ choices, app: front?.process ?? null, among: ['copy', ...config.actionButtons] })
 		if (ending != null) send({ event: { type: 'suggest', ending } })
 	})
 	if (claudeExecutable == null) {
@@ -886,6 +886,20 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 			else send({ event: { type: 'activity', text: message } })
 			hideBarSoon()
 		})
+		return
+	}
+	if (decision.route === 'memory') {
+		// The clipboard first here too. Haiku is about to reshape these words, and the only copy of what
+		// was actually said should not be a file a model had a hand in.
+		clipboard.writeText(decision.text)
+		send({ event: { type: 'activity', text: 'Writing it down…' } })
+		void remember({ text: decision.text, instruction: config.memoryInstruction, dir: MEMORY_DIR }).then(
+			({ isError, message }) => {
+				if (isError) send({ event: { type: 'error', message } })
+				else send({ event: { type: 'activity', text: message } })
+				hideBarSoon()
+			},
+		)
 		return
 	}
 	if (decision.route === 'copy') {
@@ -1476,6 +1490,8 @@ function handleArguments({ argv }: { argv: string[] }) {
 	if (argv.includes('--threads')) return openThreads()
 	const filed = valueOf({ argv, flag: '--task' })
 	if (filed !== '') return ask({ text: filed, chosenAs: 'task' })
+	const noted = valueOf({ argv, flag: '--memory' })
+	if (noted !== '') return ask({ text: noted, chosenAs: 'memory' })
 	const said = valueOf({ argv, flag: '--say' })
 	if (said !== '') return ask({ text: said })
 	void openBar()
@@ -1710,9 +1726,11 @@ if (!app.requestSingleInstanceLock()) {
 		if (process.argv.includes('--settings')) openSettings()
 		if (process.argv.includes('--threads')) openThreads()
 		const filed = valueOf({ argv: process.argv, flag: '--task' })
+		const noted = valueOf({ argv: process.argv, flag: '--memory' })
 		const said = valueOf({ argv: process.argv, flag: '--say' })
-		// The bar has to be up and the brain started before either of them has anywhere to land.
+		// The bar has to be up and the brain started before any of them has anywhere to land.
 		if (filed !== '') setTimeout(() => ask({ text: filed, chosenAs: 'task' }), 1_500)
+		else if (noted !== '') setTimeout(() => ask({ text: noted, chosenAs: 'memory' }), 1_500)
 		else if (said !== '') setTimeout(() => ask({ text: said }), 1_500)
 	})
 	app.on('window-all-closed', () => {}) // the tray keeps Bol alive

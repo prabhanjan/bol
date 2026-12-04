@@ -4,12 +4,12 @@
 // place that knows what Bol does with something it heard. It is a pure function deliberately -- no audio,
 // no network, no Electron -- which is what lets it be tested from a table of transcripts (router.test.ts).
 //
-// The routes it does not have yet (a letter pressed during the capture, a spoken command, a task, a memory,
-// TypeSafe's Jev) each become one more case in the order below, above the default and below the gates. The
-// order is the design: docs/voice-routing.md explains why it is this way round.
+// The routes it does not have yet (a letter pressed during the capture, TypeSafe's Jev) each become one
+// more case in the order below, above the default and below the gates. The order is the design:
+// docs/voice-routing.md explains why it is this way round.
 
 /** Where a capture can end up. The rest of docs/voice-routing.md's routes arrive with their phases. */
-export type RouteName = 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'command'
+export type RouteName = 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'memory' | 'command'
 
 /** As much of a command as the router needs to know: what it is called and what you say to reach it. */
 export type CommandPhrases = { name: string; say: string[] }
