@@ -32,6 +32,8 @@ const REFRESH_MS = 2_500
 const LIVE_MS = 8_000
 /** Near enough the bottom that a growing conversation should stay pinned there. */
 const PINNED_PX = 60
+/** How long typing has to pause before the conversations themselves are read. */
+const SEARCH_MS = 220
 
 let list: ThreadList = { items: [], currentId: null, missing: 0 }
 let selectedId: string | null = null
@@ -45,6 +47,12 @@ let home = ''
 const opened = new Set<string>()
 /** The thread whose Forget button is armed: a second click deletes it. */
 let armed: string | null = null
+/** The words the conversations were last read for, and which of them had those words in them. */
+let searchedFor = ''
+let found = new Set<string>()
+/** The search waiting for typing to pause, and what the list looked like when one was last asked for. */
+let pending: number | null = null
+let listPrint = ''
 
 function send({ input }: { input: ThreadsInput }) {
 	window.bolThreads.send(input)
@@ -138,16 +146,57 @@ function ordered(): ThreadItem[] {
 	return rows
 }
 
+function queryNow(): string {
+	return $<HTMLInputElement>('search').value.trim().toLowerCase()
+}
+
+/**
+ * A row matches on its title and first words at once, and on everything said in it as soon as the
+ * conversations have been read -- which is a moment later, because that means reading them all.
+ *
+ * The last answer stands while a longer query is being read: more letters can only match fewer
+ * conversations, so the rows that are going disappear slightly late. Deleting letters widens it instead,
+ * and there the old answer is no help, so it is dropped until the new one arrives.
+ */
 function matches({ item, query }: { item: ThreadItem; query: string }): boolean {
 	if (query === '') return true
-	return `${titleOf({ item })} ${item.firstWords}`.toLowerCase().includes(query)
+	if (`${titleOf({ item })} ${item.firstWords}`.toLowerCase().includes(query)) return true
+	return searchedFor !== '' && query.startsWith(searchedFor) && found.has(item.id)
+}
+
+/** Reading the conversations, with nothing to say about them yet. */
+function isSearching({ query }: { query: string }): boolean {
+	return query !== '' && searchedFor !== query
+}
+
+/** Ask for the search once typing pauses: a keystroke each would read every transcript each. */
+function searchLater() {
+	if (pending != null) clearTimeout(pending)
+	pending = window.setTimeout(() => {
+		pending = null
+		const query = queryNow()
+		if (query === '') {
+			searchedFor = ''
+			found = new Set()
+			return
+		}
+		// The ids go with it, so the search covers the rows on screen and not every transcript on the PC.
+		send({ input: { type: 'search', query, ids: list.items.map((item) => item.id) } })
+	}, SEARCH_MS)
 }
 
 function drawList() {
-	const query = $<HTMLInputElement>('search').value.trim().toLowerCase()
+	const query = queryNow()
 	const rows = ordered().filter((item) => matches({ item, query }))
+	const waiting = isSearching({ query })
 	$('count').textContent =
-		list.items.length === 0 ? '' : query === '' ? `${list.items.length}` : `${rows.length} of ${list.items.length}`
+		list.items.length === 0
+			? ''
+			: query === ''
+				? `${list.items.length}`
+				: waiting
+					? 'searching…'
+					: `${rows.length} of ${list.items.length}`
 	const node = $('list')
 	node.textContent = ''
 	if (rows.length === 0) {
@@ -155,7 +204,12 @@ function drawList() {
 			element({
 				tag: 'div',
 				className: 'empty',
-				text: list.items.length === 0 ? 'No conversations yet' : 'Nothing here matches that',
+				text:
+					list.items.length === 0
+						? 'No conversations yet'
+						: waiting
+							? 'Looking through what was said…'
+							: 'Nothing here matches that',
 			}),
 		)
 		return
@@ -381,7 +435,10 @@ function drawThread() {
 
 // Wiring ──────────────────────────────────────────────────────────────────────
 
-$<HTMLInputElement>('search').addEventListener('input', () => drawList())
+$<HTMLInputElement>('search').addEventListener('input', () => {
+	drawList()
+	searchLater()
+})
 
 window.bolThreads.onEvent((event) => {
 	switch (event.type) {
@@ -397,8 +454,21 @@ window.bolThreads.onEvent((event) => {
 				const selected = list.items.find((item) => item.id === selectedId)
 				if (selected != null && selected.lastAt !== readAt) send({ input: { type: 'thread', id: selectedId } })
 			}
+			// A conversation that has moved on has different words in it, and a new one has not been read at
+			// all -- but a list that is the same list is no reason to read every transcript again.
+			const print = list.items.map((item) => `${item.id}:${item.lastAt}`).join()
+			if (print !== listPrint) {
+				listPrint = print
+				if (queryNow() !== '') searchLater()
+			}
 			drawList()
 			drawThread()
+			break
+		}
+		case 'matches': {
+			searchedFor = event.query
+			found = new Set(event.ids)
+			drawList()
 			break
 		}
 		case 'thread': {

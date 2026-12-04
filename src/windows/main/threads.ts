@@ -17,7 +17,7 @@
 
 import { appendFile, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseTranscript, splitNotes, type Transcript } from './transcript'
+import { parseTranscript, searchableText, splitNotes, type Transcript } from './transcript'
 import { CLAUDE_PROJECTS_DIR, SESSION_FILE, TASKS_FILE, THREADS_DIR, THREADS_FILE } from './paths'
 
 /** Only ever a session id in a path, so a crafted index line cannot name a file outside these folders. */
@@ -231,6 +231,55 @@ export async function readThreads(): Promise<ThreadList> {
 	}
 	items.sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1))
 	return { items, currentId, missing }
+}
+
+/**
+ * What each transcript can be searched by, kept until its file changes. Held folded for comparison, so a
+ * search is a substring test and not a second pass over every conversation on every keystroke.
+ */
+const searchCache = new Map<string, { lastAt: string; text: string }>()
+
+/** Which sweep is the live one: an older one stops where it is, keeping whatever it managed to read. */
+let sweep = 0
+
+/**
+ * Which of these conversations have the words in them. Null when a newer search took over, so half a
+ * sweep is never shown as the answer -- the window asked for one query and would be drawing another's.
+ *
+ * The ids come from the window rather than from the index, so a search covers exactly the rows on screen
+ * and not the hundreds of other Claude Code transcripts a PC that is used for work has. Each file is
+ * awaited in turn, which lets everything else the main process owes somebody -- the tray, a capture, the
+ * brain's own output -- through between files: parsing one transcript is milliseconds, parsing forty back
+ * to back is a window that has stopped.
+ */
+export async function searchThreads({
+	query,
+	ids,
+	home,
+}: {
+	query: string
+	ids: string[]
+	home: string
+}): Promise<string[] | null> {
+	const mine = ++sweep
+	const needle = query.trim().toLowerCase()
+	if (needle === '') return []
+	const files = await transcriptFiles()
+	const found: string[] = []
+	for (const id of ids) {
+		if (sweep !== mine) return null
+		const file = files.get(id)
+		if (file == null) continue
+		const cached = searchCache.get(file.file)
+		let text = cached?.lastAt === file.lastAt ? cached.text : null
+		if (text == null) {
+			const read = await readFile(file.file, 'utf8').catch(() => '')
+			text = searchableText({ transcript: parseTranscript({ text: read, home }) }).toLowerCase()
+			searchCache.set(file.file, { lastAt: file.lastAt, text })
+		}
+		if (text.includes(needle)) found.push(id)
+	}
+	return sweep === mine ? found : null
 }
 
 /** One conversation, read and reduced to what can be shown. Null when its transcript has gone. */

@@ -5,7 +5,7 @@
 //   bun test src/windows
 
 import { describe, expect, test } from 'bun:test'
-import { displayName, lastReply, parseTranscript, splitNotes, stepLabel, turnsOf } from './transcript'
+import { displayName, lastReply, parseTranscript, searchableText, splitNotes, stepLabel, turnsOf } from './transcript'
 
 /** The entries a real file carries, in the order a real turn writes them. */
 function lines({ entries }: { entries: Record<string, unknown>[] }): string {
@@ -251,5 +251,61 @@ describe('a step as one phrase', () => {
 	test('a server tool reads as its server and its tool', () => {
 		expect(displayName({ tool: 'mcp__bol__screenshot' })).toBe('screenshot')
 		expect(displayName({ tool: 'Read' })).toBe('Read')
+	})
+})
+
+describe('what a conversation can be searched by', () => {
+	test('everything that was said, and what the work was', () => {
+		const transcript = parseTranscript({
+			text: lines({
+				entries: [
+					asked({ text: '[A task finished.]\n\nread the config' }),
+					used({ tool: 'Read', input: { file_path: 'C:\\Users\\me\\.bol\\windows.json' } }),
+					answered({ text: '{ "isSpeechEnabled": true }' }),
+					used({
+						tool: 'mcp__bol__start_task',
+						input: { name: 'Failing test', brief: 'Find out why' },
+						id: 'toolu_2',
+					}),
+					answered({ id: 'toolu_2', text: 'Started task "Failing test".' }),
+					said({ text: 'Speech is on.' }),
+				],
+			}),
+			home: 'C:\\Users\\me',
+		})
+		const text = searchableText({ transcript })
+		expect(text).toContain('read the config')
+		expect(text).toContain('A task finished.')
+		expect(text).toContain('Speech is on.')
+		expect(text).toContain('windows.json')
+		expect(text).toContain('Failing test')
+		expect(text).toContain('Find out why')
+		expect(text).toContain('Started task')
+		// A result is the contents of a file: searching it would match every conversation that read one.
+		expect(text).not.toContain('isSpeechEnabled')
+	})
+
+	test('a carried summary counts, the line about compacting does not', () => {
+		const transcript = parseTranscript({
+			text: lines({
+				entries: [
+					{
+						type: 'system',
+						uuid: 'boundary-1',
+						timestamp: '2026-12-02T04:50:00.000Z',
+						subtype: 'compact_boundary',
+						compactMetadata: { trigger: 'auto' },
+					},
+					{
+						...said({ text: 'We were renaming the capture pipeline.', uuid: 'summary-1' }),
+						isCompactSummary: true,
+					},
+					asked({ text: 'carry on' }),
+				],
+			}),
+		})
+		const text = searchableText({ transcript })
+		expect(text).toContain('renaming the capture pipeline')
+		expect(text).not.toContain('compacted')
 	})
 })

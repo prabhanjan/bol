@@ -29,7 +29,7 @@ import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogi
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
 import { readSpend, totals as spendTotals } from './spend'
-import { forgetThread, readThread, readThreads } from './threads'
+import { forgetThread, readThread, readThreads, searchThreads } from './threads'
 import {
 	describe,
 	needsConfirmation,
@@ -1265,6 +1265,16 @@ async function sendOneThread({ id }: { id: string }) {
 	sendThreads({ event: { type: 'thread', id, transcript: await readThread({ id, home: homedir() }) } })
 }
 
+/**
+ * The sidebar's search looking inside the conversations. It happens here and not in the page because the
+ * transcripts are here: a page that searched them would have megabytes of JSON crossing the bridge on
+ * every keystroke. Nothing is sent back for a sweep that a newer one overtook.
+ */
+async function sendMatches({ query, ids }: { query: string; ids: string[] }) {
+	const found = await searchThreads({ query, ids, home: homedir() })
+	if (found != null) sendThreads({ event: { type: 'matches', query, ids: found } })
+}
+
 // Tray and hotkey ─────────────────────────────────────────────────────────────
 
 /**
@@ -1652,6 +1662,9 @@ ipcMain.on(THREADS_INPUT_CHANNEL, (_event, input: ThreadsInput) => {
 			break
 		case 'thread':
 			void sendOneThread({ id: input.id })
+			break
+		case 'search':
+			void sendMatches({ query: input.query, ids: input.ids })
 			break
 		case 'copy':
 			clipboard.writeText(input.text)

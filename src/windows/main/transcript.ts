@@ -51,8 +51,12 @@ export type TranscriptItem =
 	| { kind: 'reply'; id: string; at: string | null; text: string; isError: boolean }
 	| { kind: 'step'; id: string; at: string | null; step: Step }
 	| { kind: 'task'; id: string; at: string | null; mention: TaskMention }
-	/** Claude Code compacted the conversation here, or carried a summary of it forward. */
-	| { kind: 'marker'; id: string; at: string | null; text: string }
+	/**
+	 * Claude Code compacted the conversation here, or carried a summary of it forward. `isSummary` tells
+	 * the two apart: a summary is words from the conversation, the other is this parser saying what
+	 * happened, and only the first is worth searching.
+	 */
+	| { kind: 'marker'; id: string; at: string | null; text: string; isSummary: boolean }
 
 export type Transcript = {
 	items: TranscriptItem[]
@@ -281,6 +285,7 @@ export function parseTranscript({ text: file, home = '' }: { text: string; home?
 					id,
 					at,
 					text: trigger === 'manual' ? 'The conversation was compacted' : 'The conversation filled up and was compacted',
+					isSummary: false,
 				})
 				break
 			}
@@ -354,7 +359,7 @@ export function parseTranscript({ text: file, home = '' }: { text: string; home?
 							: blocks({ content })
 									.map((block) => text({ value: block['text'] }))
 									.join('\n\n')
-					transcript.items.push({ kind: 'marker', id, at, text: summary.trim() })
+					transcript.items.push({ kind: 'marker', id, at, text: summary.trim(), isSummary: true })
 					break
 				}
 				if (typeof message['content'] === 'string') {
@@ -404,6 +409,37 @@ export function lastReply({ transcript }: { transcript: Transcript }): string | 
 export function firstRequest({ transcript }: { transcript: Transcript }): string | null {
 	for (const item of transcript.items) if (item.kind === 'prompt' && item.prompt.text !== '') return item.prompt.text
 	return null
+}
+
+/**
+ * Everything a conversation can be searched by: what was asked, what was said, what each step did and
+ * what a task was told to do. Tool results are left out on purpose -- they are the contents of files, so
+ * a search for a word would match every conversation that ever read a file containing it, and the text
+ * is kept in memory per transcript. The line that only says the conversation was compacted is left out
+ * too: those are this parser's words, not anybody's, and they are in every long conversation.
+ */
+export function searchableText({ transcript }: { transcript: Transcript }): string {
+	const parts: string[] = []
+	for (const item of transcript.items) {
+		switch (item.kind) {
+			case 'prompt':
+				parts.push(item.prompt.text, ...item.prompt.notes)
+				break
+			case 'reply':
+				parts.push(item.text)
+				break
+			case 'step':
+				parts.push(item.step.label, item.step.summary)
+				break
+			case 'task':
+				parts.push(item.mention.name, item.mention.text, item.mention.reply ?? '')
+				break
+			case 'marker':
+				if (item.isSummary) parts.push(item.text)
+				break
+		}
+	}
+	return parts.filter((part) => part !== '').join('\n')
 }
 
 /** The items grouped into turns: one request and everything that followed it, in order. */

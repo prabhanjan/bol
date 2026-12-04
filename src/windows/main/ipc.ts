@@ -282,11 +282,21 @@ export type ThreadsEvent =
 	| { type: 'thread'; id: string; transcript: Transcript | null }
 	/** Where the transcripts are, for the line in the window that says so. */
 	| { type: 'where'; folder: string; home: string }
+	/**
+	 * Which conversations have the searched words somewhere in them. `query` comes back with them, since
+	 * reading every transcript takes long enough that the box has often moved on.
+	 */
+	| { type: 'matches'; query: string; ids: string[] }
 
 export type ThreadsInput =
 	| { type: 'ready' }
 	| { type: 'threads' }
 	| { type: 'thread'; id: string }
+	/**
+	 * Look inside these conversations for these words. The window matches titles itself and asks for this
+	 * once typing pauses, because it is the one that knows which rows it is showing.
+	 */
+	| { type: 'search'; query: string; ids: string[] }
 	| { type: 'copy'; text: string }
 	/** Talk in this conversation from now on: the brain resumes it and the Talk shortcut continues it. */
 	| { type: 'continue'; id: string }

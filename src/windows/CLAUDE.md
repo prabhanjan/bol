@@ -213,6 +213,19 @@ what came back -- a reply used to be read out loud once and then gone.
   `tasks.jsonl`. Only the first thing asked is read out of each file, from the front, and kept until the
   file's mtime moves. The open transcript is re-read on the same test: the list is bytes and a transcript
   is megabytes, so the page asks for one again only when it has actually changed.
+- **The search matches names as you type and what was said a moment later.** A conversation's name and
+  its first words are already in the page, so those filter on the keystroke. The words *inside* a
+  conversation mean reading every transcript, so that waits 220 ms for typing to stop and happens in the
+  main process -- a page that searched them would have megabytes of JSON crossing the bridge per
+  keystroke. The page sends the ids it is showing, so a search covers the list and not the hundreds of
+  other Claude Code transcripts a working PC has; the searchable text of each file is kept folded until
+  its mtime moves, so only the conversation being had now is ever read twice. Tool results are left out
+  of it: they are the contents of files, and a word in one would match every conversation that ever read
+  it. Typing another letter keeps the previous answer while the new one is read -- more letters can only
+  match fewer conversations, so the rows that are going go a moment late instead of every row blinking
+  out and back; deleting a letter widens it, and there the old answer is no help. A task matches on its
+  own words rather than its parent's, which the Mac does the other way round because a task is a card
+  under its thread there and a row of its own here.
 - Deleting marks `threads.jsonl` with an `isDeleted` line rather than rewriting it. The index is
   append-only and the brain is appending to it too; rewriting a file something else is writing to is how
   lines get lost. The brain is told first, because it may be the conversation it is talking in.
