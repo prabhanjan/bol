@@ -28,7 +28,7 @@ import { HERE, ROOT } from './here'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
-import { readSpend, totals as spendTotals } from './spend'
+import { lineFrom, logSpend, readSpend, totals as spendTotals } from './spend'
 import { forgetThread, readThread, readThreads, searchThreads } from './threads'
 import {
 	describe,
@@ -1023,7 +1023,9 @@ async function dictate({ text }: { text: string }) {
 		if (!(await aimAt({ target }))) {
 			// Said, not just logged: a paste that goes nowhere looks exactly like one that worked, and the
 			// words are on the clipboard either way, so the only thing missing is being told.
-			send({ event: { type: 'error', message: 'Bol could not get back to that window. It is on the clipboard.' } })
+			send({
+				event: { type: 'error', message: 'Bol could not get back to that window. It is on the clipboard.' },
+			})
 			hideBarSoon()
 			return
 		}
@@ -1119,6 +1121,13 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 			void control.run({ action }).then((result) => {
 				brain?.send({ command: { type: 'controlResult', id, ...result } })
 			})
+			break
+		}
+		case 'spend': {
+			// The brain is the only one who knows what a turn cost; the host is the one who keeps the book.
+			const line = lineFrom({ fields: event })
+			if (line != null) logSpend({ line })
+			if (settings != null) void sendSpend()
 			break
 		}
 		case 'skills':
@@ -1547,9 +1556,7 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 						commands: COMMANDS_FILE,
 						captures: CAPTURES_FILE,
 						spend: SPEND_FILE,
-					}[
-						input.what
-					],
+					}[input.what],
 				)
 			break
 		case 'pickWorkspace': {

@@ -5,6 +5,13 @@ import { z } from 'zod'
 export const BOL_DIR = join(homedir(), '.bol')
 export const MEMORY_DIR = join(BOL_DIR, 'memory')
 export const SESSION_FILE = join(BOL_DIR, 'session_id')
+/**
+ * The running cost each session had reached when this process last saw it. Claude Code gives a streaming
+ * session a cumulative total, and a resumed one opens with everything the process before it spent -- so
+ * without this, the first turn after every restart would either be priced at somebody else's bill or at
+ * nothing. It is a cache, not a ledger: losing it costs one unpriced turn (~/.bol/spend.jsonl is the book).
+ */
+export const SPEND_BASELINE_FILE = join(BOL_DIR, 'spend_baseline.json')
 /** One JSON line per conversation start or move, so the app's Threads window knows which Claude Code sessions are Bol's. */
 export const THREADS_FILE = join(BOL_DIR, 'threads.jsonl')
 /** Bol's own copy of each conversation's transcript (see thread-archive.ts), kept regardless of Claude Code's cleanup. */

@@ -16,6 +16,7 @@ import {
 	SAFETY_PROMPT,
 	SCREEN_MODE,
 	SESSION_FILE,
+	SPEND_BASELINE_FILE,
 	THREADS_FILE,
 	WORKSPACE_DIR,
 } from './constants'
@@ -88,6 +89,32 @@ const TASK_HANDOFF_TOOLS = ['mcp__bol__start_task', 'mcp__bol__message_task']
 /** Mirrors every transcript to ~/.bol/threads and resumes from there. */
 const archive = makeThreadArchive()
 
+/**
+ * What each session had spent when this process last looked, so a resume can tell its own turn's price
+ * from the total it inherits. Shared across the thread and every task, and only ever written by this
+ * process, so the read-modify-write is safe: it is one map in one process, not a file two things edit.
+ */
+const spentBySession = new Map<string, number>()
+/** Enough sessions to cover the threads and tasks a day touches; the rest is of no further use. */
+const SPEND_BASELINE_LIMIT = 50
+
+async function loadSpentBaselines() {
+	try {
+		const parsed = JSON.parse(await readFile(SPEND_BASELINE_FILE, 'utf8')) as Record<string, unknown>
+		for (const [sessionId, usd] of Object.entries(parsed))
+			if (typeof usd === 'number') spentBySession.set(sessionId, usd)
+	} catch {
+		// No file yet, or one somebody edited. A missing baseline costs one unpriced turn, nothing more.
+	}
+}
+
+function saveSpentBaselines() {
+	const kept = [...spentBySession].slice(-SPEND_BASELINE_LIMIT)
+	spentBySession.clear()
+	for (const [sessionId, usd] of kept) spentBySession.set(sessionId, usd)
+	void writeFile(SPEND_BASELINE_FILE, JSON.stringify(Object.fromEntries(kept))).catch(() => {})
+}
+
 /** One SDK query: the thread (`job` null), or a task (`job` is its task id). */
 class Conversation {
 	input = new InputQueue()
@@ -133,6 +160,18 @@ class Conversation {
 
 	/** A `/compact` Bol sent itself is running: its result isn't an answer to anyone. */
 	private isIdleCompacting = false
+	/** The model Claude Code said it is running, so a ledger line names the thing that was paid for. */
+	private model: string | null = null
+	/** The user's own words in the turn being worked on, counted, to put the overhead in proportion. */
+	private askedChars = 0
+	/**
+	 * The running cost the last result reported. `total_cost_usd` is cumulative over a streaming session,
+	 * so one turn's price is what it moved by -- and a resumed session opens with whatever its transcript
+	 * had already spent, which the process before this one has already written down. Null until a result
+	 * has been seen, which is why the first turn after a resume is recorded with no price rather than with
+	 * somebody else's.
+	 */
+	private spentUsd: number | null = null
 
 	constructor({ job, taskName }: { job: string | null; taskName: string | null }) {
 		this.job = job
@@ -148,6 +187,8 @@ class Conversation {
 	say({ text, context, seq }: { text: string; context: string[]; seq: number }) {
 		this.cancelIdleCompact()
 		this.request = text
+		// Only `text`: the context sent ahead of it is Bol's own note, not something the user said.
+		this.askedChars = text.length
 		this.seq = seq
 		this.unanswered += 1
 		this.lastInput = [...context, text].join('\n\n')
@@ -177,13 +218,20 @@ class Conversation {
 
 	/** Runs until closed. Every event carries the conversation's job at the moment it's sent. */
 	async run({ origin }: { origin: Origin }) {
-		const [resume, prompt, custom] = await Promise.all([resumeId({ origin }), currentPrompt(), loadCustomServers()])
+		const [resume, prompt, custom] = await Promise.all([
+			resumeId({ origin }),
+			currentPrompt(),
+			loadCustomServers(),
+			loadSpentBaselines(),
+		])
 		const append =
 			prompt + SAFETY_PROMPT + (this.taskName == null ? THREAD_TASK_PROMPT : taskPrompt({ name: this.taskName }))
 		if (origin.kind === 'resume' && resume != null) {
 			this.lastActivityAt = (await lastActivity({ sessionId: resume }))?.getTime() ?? Date.now()
 		}
 		if (this.isClosed) return
+		// A fresh session has spent nothing yet, so its first result's whole total is its own.
+		if (origin.kind === 'fresh') this.spentUsd = 0
 		const q = query({
 			prompt: this.input,
 			options: {
@@ -247,6 +295,10 @@ class Conversation {
 							break
 						}
 						if (m.subtype === 'init') {
+							this.model = m.model
+							// What this session had spent before this process started, if it was this process's
+							// own session. Without it the turn that follows a restart cannot be priced at all.
+							this.spentUsd ??= spentBySession.get(m.session_id) ?? null
 							// Claude Code re-sends init after a compaction: same session, nothing new to record.
 							if (this.sessionId === m.session_id) break
 							this.sessionId = m.session_id
@@ -315,6 +367,8 @@ class Conversation {
 						}
 						break
 					case 'result': {
+						// Before anything else: an interrupted or failed turn was paid for too.
+						this.reportSpend({ result: m })
 						const isSuccess = m.subtype === 'success'
 						if (!isSuccess)
 							log({
@@ -540,6 +594,50 @@ class Conversation {
 	async signIn({ server }: { server: string }): Promise<string> {
 		if (this.query == null) return 'Bol is still starting; try again in a moment.'
 		return signIn({ query: this.query, server })
+	}
+
+	/**
+	 * What this turn cost, for the ledger Settings shows (src/windows/main/spend.ts). The tokens come from
+	 * `usage`, which is this turn's; the price comes from the move in `total_cost_usd`, which is the
+	 * session's running total and so is only readable as a difference. Compaction is counted under its own
+	 * kind rather than left out: Bol starts it unasked, which is the reason to have to look at it.
+	 */
+	private reportSpend({
+		result,
+	}: {
+		result: {
+			usage: {
+				input_tokens: number
+				output_tokens: number
+				cache_creation_input_tokens: number
+				cache_read_input_tokens: number
+			}
+			total_cost_usd: number
+			duration_ms: number
+		}
+	}) {
+		const kind = this.isIdleCompacting ? 'compact' : this.job == null ? 'ask' : 'task'
+		const before = this.spentUsd
+		this.spentUsd = result.total_cost_usd
+		if (this.sessionId != null) {
+			spentBySession.set(this.sessionId, result.total_cost_usd)
+			saveSpentBaselines()
+		}
+		const moved = before == null ? null : result.total_cost_usd - before
+		this.emit({
+			type: 'spend',
+			kind,
+			model: this.model ?? 'unknown',
+			inputTokens: result.usage.input_tokens,
+			cacheWriteTokens: result.usage.cache_creation_input_tokens,
+			cacheReadTokens: result.usage.cache_read_input_tokens,
+			outputTokens: result.usage.output_tokens,
+			// A total that went down means it was reset under us (a /clear), and then the new total is the turn.
+			usd: moved == null ? null : moved >= 0 ? moved : result.total_cost_usd,
+			ms: result.duration_ms,
+			// A task's prompt is Bol's wording of the job, not the user's, so only an ask has words to count.
+			textChars: kind === 'ask' ? this.askedChars : 0,
+		})
 	}
 
 	emit(event: Record<string, unknown>) {

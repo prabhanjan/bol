@@ -1,8 +1,9 @@
 // What Bol's model calls cost: one line per call in `~/.bol/spend.jsonl`, and the totals Settings shows.
 //
-// Most of Bol costs nothing, and that is the point of it. A dictation makes no model call at all; a task
-// goes to Tasker's own ingest seam as raw text and is shaped there. Only two things spend: the tidy-up
-// pass over a dictation, and Ask Claude. This file is how you find out which, and how much.
+// Most of Bol costs nothing, and that is the point of it. A dictation makes no model call at all; filing
+// a task goes to Tasker's own ingest seam as raw text and is shaped there. What does spend is the tidy-up
+// pass over a dictation, Ask Claude and the work it hands to a task, and the compaction Bol runs on its
+// own conversation unasked. This file is how you find out which, and how much.
 //
 // It is its own file rather than a field on a capture because the price is never known when the capture is
 // written -- tidy runs mid-dictation and an answer arrives long after -- and because captures.jsonl is the
@@ -20,7 +21,14 @@ import { SPEND_FILE } from './paths'
 const SPEND_LIMIT = 2000
 
 /** What a call was for. Not the router's `RouteName`: most routes never reach a model at all. */
-export type SpendKind = 'tidy' | 'ask' | 'memory'
+export type SpendKind = 'tidy' | 'ask' | 'task' | 'compact' | 'memory'
+
+/**
+ * `compact` is on this list because Bol starts it unasked. When a conversation outgrows its window Bol
+ * compacts it rather than lose it, which is a model call the user never made and would otherwise never
+ * see -- and on a long day it is not a small one.
+ */
+const KINDS: SpendKind[] = ['tidy', 'ask', 'task', 'compact', 'memory']
 
 /**
  * Input is split the way the model bills it. A cached read is a tenth of the price of a fresh token and a
@@ -67,24 +75,38 @@ export function logSpend({ line }: { line: SpendLine }) {
 	void appendFile(SPEND_FILE, JSON.stringify(line) + '\n').catch(() => {})
 }
 
+/**
+ * Anything shaped like a line becomes one, or becomes nothing: a line read back from the file, and the
+ * brain's `spend` event, which crosses a process boundary as plain JSON and so is worth no more trust
+ * than the file is. An unrecognised kind is dropped rather than shown, so a newer brain talking to an
+ * older host cannot put a word in the pane that the pane has no name for.
+ */
+export function lineFrom({ fields }: { fields: Record<string, unknown> }): SpendLine | null {
+	const number = ({ key }: { key: string }) => (typeof fields[key] === 'number' ? (fields[key] as number) : 0)
+	const kind = fields['kind']
+	if (typeof kind !== 'string' || !KINDS.includes(kind as SpendKind)) return null
+	return {
+		// The brain reports what a turn cost, not when: the host is the one keeping a dated ledger.
+		at: typeof fields['at'] === 'string' ? fields['at'] : new Date().toISOString(),
+		kind: kind as SpendKind,
+		model: typeof fields['model'] === 'string' ? fields['model'] : 'unknown',
+		inputTokens: number({ key: 'inputTokens' }),
+		cacheWriteTokens: number({ key: 'cacheWriteTokens' }),
+		cacheReadTokens: number({ key: 'cacheReadTokens' }),
+		outputTokens: number({ key: 'outputTokens' }),
+		usd: typeof fields['usd'] === 'number' ? (fields['usd'] as number) : null,
+		ms: number({ key: 'ms' }),
+		textChars: number({ key: 'textChars' }),
+		...(fields['isLean'] === true ? { isLean: true } : {}),
+	}
+}
+
 function parse({ text }: { text: string }): SpendLine | null {
 	try {
-		const p = JSON.parse(text) as Record<string, unknown>
-		const number = ({ key }: { key: string }) => (typeof p[key] === 'number' ? (p[key] as number) : 0)
-		if (typeof p['at'] !== 'string' || typeof p['kind'] !== 'string') return null
-		return {
-			at: p['at'],
-			kind: p['kind'] as SpendKind,
-			model: typeof p['model'] === 'string' ? p['model'] : 'unknown',
-			inputTokens: number({ key: 'inputTokens' }),
-			cacheWriteTokens: number({ key: 'cacheWriteTokens' }),
-			cacheReadTokens: number({ key: 'cacheReadTokens' }),
-			outputTokens: number({ key: 'outputTokens' }),
-			usd: typeof p['usd'] === 'number' ? (p['usd'] as number) : null,
-			ms: number({ key: 'ms' }),
-			textChars: number({ key: 'textChars' }),
-			...(p['isLean'] === true ? { isLean: true } : {}),
-		}
+		const fields = JSON.parse(text) as Record<string, unknown>
+		// A line in the file without a time cannot be placed in a day, and a day is what the pane totals.
+		if (typeof fields['at'] !== 'string') return null
+		return lineFrom({ fields })
 	} catch {
 		// A half-written last line, or a file somebody edited. One bad line is not a broken ledger.
 		return null

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { inputOf, totals, type SpendLine } from './spend'
+import { inputOf, lineFrom, totals, type SpendLine } from './spend'
 
 function line({
 	at = '2026-12-03T10:00:00.000Z',
@@ -34,7 +34,10 @@ describe('inputOf', () => {
 describe('totals', () => {
 	test('adds up calls, tokens and dollars', () => {
 		const sum = totals({
-			lines: [line({ inputTokens: 100, outputTokens: 10, usd: 0.001 }), line({ inputTokens: 50, outputTokens: 5, usd: 0.002 })],
+			lines: [
+				line({ inputTokens: 100, outputTokens: 10, usd: 0.001 }),
+				line({ inputTokens: 50, outputTokens: 5, usd: 0.002 }),
+			],
 		})
 		expect(sum.calls).toBe(2)
 		expect(sum.inputTokens).toBe(150)
@@ -79,5 +82,51 @@ describe('totals', () => {
 
 	test('nothing spent is zero, not an error', () => {
 		expect(totals({ lines: [] })).toEqual({ calls: 0, inputTokens: 0, outputTokens: 0, usd: 0, byKind: {} })
+	})
+})
+
+describe('a line the brain sent', () => {
+	// The brain reports a turn's cost over a pipe, as plain JSON. It is worth exactly as much trust as the
+	// file is, which is why it comes back through the same door.
+	const sent = {
+		type: 'spend',
+		kind: 'ask',
+		model: 'claude-opus-5-5',
+		inputTokens: 4,
+		cacheWriteTokens: 12_000,
+		cacheReadTokens: 30_000,
+		outputTokens: 400,
+		usd: 0.0421,
+		ms: 9_300,
+		textChars: 64,
+	}
+
+	test('becomes a line, dated by the host', () => {
+		const line = lineFrom({ fields: sent })
+		expect(line).not.toBeNull()
+		expect(inputOf({ line: line! })).toBe(42_004)
+		expect(line!.usd).toBe(0.0421)
+		expect(line!.kind).toBe('ask')
+		// The brain says what a turn cost, never when: the host is the one keeping a dated book.
+		expect(Date.parse(line!.at)).toBeGreaterThan(0)
+	})
+
+	test('a kind this version has no name for is dropped, not shown', () => {
+		// An older host must not print a word from a newer brain into a pane with no label for it.
+		expect(lineFrom({ fields: { ...sent, kind: 'telepathy' } })).toBeNull()
+		expect(lineFrom({ fields: { ...sent, kind: undefined } })).toBeNull()
+	})
+
+	test('a price it could not work out is null, not zero', () => {
+		// The first turn after a resume: the running total it opens with was spent by a previous process
+		// and written down there. Nothing is a truer answer than a made-up nothing.
+		const line = lineFrom({ fields: { ...sent, usd: null } })
+		expect(line!.usd).toBeNull()
+		expect(line!.outputTokens).toBe(400)
+	})
+
+	test('compaction counts, because Bol starts it unasked', () => {
+		expect(lineFrom({ fields: { ...sent, kind: 'compact', textChars: 0 } })!.kind).toBe('compact')
+		expect(lineFrom({ fields: { ...sent, kind: 'task' } })!.kind).toBe('task')
 	})
 })

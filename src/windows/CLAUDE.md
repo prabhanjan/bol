@@ -234,6 +234,30 @@ what came back -- a reply used to be read out loud once and then gone.
   then ask the page what it drew. That is how the Mac's "bigger file wins" was caught -- it put one turn
   on screen where the conversation had three.
 
+What it costs is its own pane, because a thing you cannot see the price of is a thing you cannot weigh.
+
+- **The numbers are the model's, never a tariff table here.** `claude -p --output-format json` reports its
+  own usage and cost and the brain's result carries the same, so `spend.ts` only writes down what it was
+  told. A price list in this repo would be wrong the week the prices change, and wrong silently.
+- `spend.jsonl` is its own file rather than a field on a capture. The price is never known when a capture
+  is written -- tidy runs mid-dictation, an answer lands long after -- and `captures.jsonl` is the only
+  copy of anything said, which is a file to append to and never to go back and rewrite.
+- **Input is kept split the way it is billed.** A cached read is a tenth of a fresh token and a cache write
+  a quarter more than one, so a single "input" number would hide the one lever that moves the bill:
+  whether the prompt in front of the words stayed byte-identical between calls.
+- **Every row shows characters sent beside tokens spent, and that ratio is the whole argument.** Measured
+  on this machine: a 40-word dictation is about 120 tokens of words and cost 49,403 tokens to tidy, which
+  is Claude Code's harness, not the sentence. Trimming the call -- its own system prompt instead of the
+  preset, no settings, no MCP servers, none of the tools it was never going to use -- took it to 27,881 at
+  a third of the price and 1.7s faster. Ask Claude is the expensive one: 90,000-102,000 tokens and about
+  $0.12-$0.15 a turn on Opus 5.5, to answer "ok".
+- **Compaction is on the ledger under its own kind.** Bol starts it unasked when a conversation outgrows
+  its window, which makes it exactly the kind of spend that would otherwise never be seen.
+- **A turn's price is a difference, not a total.** `total_cost_usd` is cumulative over a streaming session,
+  and a resumed one opens with everything the process before it spent. `spend_baseline.json` remembers
+  where each session had got to, so the first turn after a restart is priced instead of guessed; losing
+  that file costs one unpriced turn and nothing else, which is why it is a cache and not the book.
+
 The bar and dictation both end in `router.ts`, which is the only place that knows what Bol does with
 something it heard. It is a pure function of the transcript and the capture's measurements -- no audio, no
 network, no Electron -- so `bun test src/windows` covers it from a table instead of a microphone. The
@@ -248,13 +272,18 @@ the plan and explains why the order is that way round.
   and cost a turn. Both measurements are in `captures.jsonl` for exactly this reason: set a gate from
   numbers, never from an intuition about what a microphone does.
 - **One shortcut, four endings.** `Ending` in main.ts is what a capture is being ended *for*, set by
-  whichever button or key ends it: the Talk shortcut again means `dictate`, ✓ means `copy` (the words,
-  nothing done with them), an action button means that route, and ✕ keeps nothing. There is no second
-  shortcut and no "which route?" state; a button settles it on the spot.
+  whichever button or key ends it: the Talk shortcut again, ✓ and Enter all mean `dictate`, the clipboard
+  button means `copy` (the words, nothing done with them), an action button means that route, and ✕ keeps
+  nothing. There is no second shortcut and no "which route?" state; a button settles it on the spot.
+- **✓ types the words where you were; the clipboard button is the one that only copies.** It was the other
+  way round at first, and it was wrong: a tick on a bar full of dictated words reads as "yes, that one",
+  and finding them on the clipboard instead of in the box is a second thing to do after having already
+  said yes. Copying is the fallback -- for when the window has moved on, or the words are for somewhere
+  Bol cannot reach -- so it is the button you have to choose rather than the one under your hand.
 - **Only the shortcut ending leaves `chosenAs` null, and that is the whole design.** Null means "take
   the default", and the default path is the one place a command phrase gets a look (step 4). A button
   is a decision and decisions sit at step 2, above the phrases -- so saying "open the hosts file" and
-  pressing ✓ copies four words rather than running anything.
+  pressing the clipboard button copies four words rather than running anything.
 - ✕ writes the capture to History tagged `discard`, with its text. A capture happens once, and a cross
   pressed by mistake should not be the one way to lose one. Nothing is copied and nothing is pasted.
 - Task goes somewhere now; Memory is still drawn on the bar and disabled. It needs an instruction set of

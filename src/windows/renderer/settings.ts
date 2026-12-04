@@ -1020,7 +1020,10 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('task-endpoint').value = event.config.taskEndpoint ?? ''
 			$<HTMLInputElement>('task-token').value = event.config.taskToken ?? ''
 			$<HTMLTextAreaElement>('memory-instruction').value = event.config.memoryInstruction
-			if (editingWord == null && JSON.stringify(event.config.dictionary) !== JSON.stringify(entriesFrom({ list: words }))) {
+			if (
+				editingWord == null &&
+				JSON.stringify(event.config.dictionary) !== JSON.stringify(entriesFrom({ list: words }))
+			) {
 				words = wordsFrom({ entries: event.config.dictionary })
 				drawDictionary()
 			}
@@ -1314,7 +1317,10 @@ window.addEventListener(
 		if (key == null) {
 			// Only modifiers so far: show them building up, and wait for the key that finishes it.
 			return sayWhileRecording({
-				text: held.length === 0 ? 'Press keys, or use the mouse…' : `${held.join('+').replace('Control', 'Ctrl')}+…`,
+				text:
+					held.length === 0
+						? 'Press keys, or use the mouse…'
+						: `${held.join('+').replace('Control', 'Ctrl')}+…`,
 			})
 		}
 		// A function key is a shortcut on its own; anything else would swallow a letter everywhere.
@@ -1456,7 +1462,13 @@ type SpendTotalsShown = {
 	byKind: Record<string, { calls: number; inputTokens: number; usd: number }>
 }
 
-const SPEND_NAMES: Record<string, string> = { tidy: 'Tidy-up', ask: 'Ask Claude', memory: 'Memory' }
+const SPEND_NAMES: Record<string, string> = {
+	tidy: 'Tidy-up',
+	ask: 'Ask Claude',
+	task: 'Task',
+	compact: 'Compaction',
+	memory: 'Memory',
+}
 
 /** Thousands are what this pane is made of, and 49403 is harder to read than 49.4k. */
 function short({ n }: { n: number }): string {
@@ -1544,7 +1556,9 @@ $<HTMLSelectElement>('tidy-model').addEventListener('change', (e) =>
 
 $<HTMLInputElement>('history-search').addEventListener('input', () => drawCaptures())
 $<HTMLButtonElement>('refresh-history').addEventListener('click', () => send({ input: { type: 'captures' } }))
-$<HTMLButtonElement>('open-captures').addEventListener('click', () => send({ input: { type: 'open', what: 'captures' } }))
+$<HTMLButtonElement>('open-captures').addEventListener('click', () =>
+	send({ input: { type: 'open', what: 'captures' } }),
+)
 for (const button of document.querySelectorAll<HTMLButtonElement>('#history-filters button')) {
 	button.addEventListener('click', () => {
 		historyFilter = button.dataset['filter'] ?? 'all'
@@ -1586,7 +1600,6 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('#files button
 	button.addEventListener('click', () => send({ input: { type: 'open', what } }))
 }
 
-
 // Instructions, MCP and skills ───────────────────────────────────────────────
 
 const promptField = $<HTMLTextAreaElement>('prompt')
@@ -1615,7 +1628,9 @@ $<HTMLButtonElement>('add-command').addEventListener('click', () => {
 })
 for (const name of ACTION_BUTTONS) {
 	$<HTMLInputElement>(`action-${name}`).addEventListener('change', () =>
-		save({ change: { actionButtons: ACTION_BUTTONS.filter((one) => $<HTMLInputElement>(`action-${one}`).checked) } }),
+		save({
+			change: { actionButtons: ACTION_BUTTONS.filter((one) => $<HTMLInputElement>(`action-${one}`).checked) },
+		}),
 	)
 }
 $<HTMLInputElement>('task-endpoint').addEventListener('change', (e) => {
