@@ -17,6 +17,8 @@ main/task.ts       filing a capture in Tasker: its own ingest seam, the words an
 main/memory.ts     writing a capture down in ~/.bol/memory: Haiku shapes the words, the host writes
                    the file and the one-line pointer in MEMORY.md
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
+main/vox.ts        the optional local voice: a `vox --serve` child this host owns, text in, PCM out
+main/speakable.ts  the markdown taken back out of a reply before any voice reads it -- both use it
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
                    -- and reads it back for the History pane
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
@@ -72,6 +74,13 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 - Audio and speech must stay in the renderer: `getUserMedia` and the SAPI voices behind `speechSynthesis`
   only exist there. The speech WebSocket must stay in main: a browser WebSocket cannot set the
   `Authorization` header the endpoint needs.
+- Two voices, one rule. The Windows voices are the default and the fallback; vox (its own project, a
+  command line tool, because a voice is worth more than one application) is opt-in per
+  `voiceEngine`. The child lives in main, where child processes live, and sends PCM to the window,
+  where the only audio context is -- so `main/vox.ts` never makes a sound. Main picks the voice
+  *before* the reply is sent (`chooseVoice`, on `Vox.canSay`), because the window has to be told who
+  is speaking in the same message as the words: vox not loaded, not installed, or a reply that is not
+  English all fall back to Windows, and only a failure *after* that point is a silence.
 - One microphone, two users. The bar's window owns capture for both itself and dictation, which is why it
   has `backgroundThrottling: false` — hidden, it is still recording. Audio goes to whichever is listening.
 - **Neither the bar nor the dictation pill is focusable, and both only ever `showInactive()`.** A window
