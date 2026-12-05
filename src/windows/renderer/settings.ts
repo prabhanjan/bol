@@ -182,6 +182,7 @@ const ROUTE_NAMES: Record<CaptureItem['route'], string> = {
 	dictate: 'Dictation',
 	copy: 'Copied',
 	task: 'Task',
+	memory: 'Memory',
 	ask: 'Claude',
 	command: 'Command',
 	discard: 'Dropped',

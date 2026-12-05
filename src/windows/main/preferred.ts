@@ -17,7 +17,7 @@ import { log } from './log'
 import { CHOICES_FILE } from './paths'
 
 /** What a capture can be ended for. `dictate` is the shortcut's own ending; the rest are buttons. */
-export type Ending = 'dictate' | 'copy' | 'ask' | 'task'
+export type Ending = 'dictate' | 'copy' | 'ask' | 'task' | 'memory'
 
 /** The endings worth highlighting: `dictate` is what pressing the shortcut again already does. */
 export type Suggested = Exclude<Ending, 'dictate'>
@@ -34,7 +34,7 @@ const ENOUGH = 3
  */
 const CROWDED = 40
 
-const ENDINGS: Ending[] = ['dictate', 'copy', 'ask', 'task']
+const ENDINGS: Ending[] = ['dictate', 'copy', 'ask', 'task', 'memory']
 
 function totalOf({ counts }: { counts: Partial<Record<Ending, number>> }): number {
 	return ENDINGS.reduce((sum, ending) => sum + (counts[ending] ?? 0), 0)

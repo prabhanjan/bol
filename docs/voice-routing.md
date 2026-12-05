@@ -514,6 +514,30 @@ Each one is shippable on its own.
    - **Two short ticks**, up when the microphone opens and down when it closes, because the bar is at the
      bottom of the screen and you are looking at the box you are dictating into.
 
+2.11. **Memory writes it down.** ✅ The last of the three action buttons. One Haiku call through
+   `claude -p` -- the only model call on any route but Ask -- asking for a name, a one-line description,
+   a type and the fact; then `memory.ts` writes `~/.bol/memory/<name>.md` in Claude Code's own
+   auto-memory shape and appends the one-line pointer to `MEMORY.md`. The toast says "Remembered" with
+   the name it chose.
+
+   **The model never touches the disk, and that turned out to be the whole design rather than a
+   precaution.** Every field has a fallback taken from what was actually said, so an answer in the wrong
+   shape, an answer wrapped in frontmatter, and no answer at all each still produce a memory: the words
+   go down as they were spoken, named after their own first line, with the shaping logged as having not
+   happened. There is no path through this route that loses a capture. The index cannot drift from the
+   folder either, because the same function writes both.
+
+   Two things this document had settled were worth re-reading before building it. The direct
+   `POST /v1/messages` is still not an option -- see "Decided" -- and the leash tidy.ts wears is the
+   wrong one here: tidy allows eight seconds because a paste is waiting on it and throws away an answer
+   that moved the length, while a memory has nothing waiting and is *meant* to change length. So thirty
+   seconds and no length check, the first because a cold Claude Code measured 11.5 s and eight would have
+   lost the first memory of every session.
+
+   The format is memory.ts's own demand and not a setting. `memoryInstruction` says what is worth
+   keeping, which is prose and belongs in the Actions pane; the four tags say how the answer is laid out,
+   and the thing that has to read them back is the thing that should be asking for them.
+
 3. **R3 route keys,** now only the *keyboard hook* half: a key pressed during a capture, in any app,
    without the bar needing focus. Together with the task endpoint and the memory formatter behind them,
    which is what would make the choice worth more than two buttons.

@@ -38,7 +38,7 @@ export type HostEvent =
 	 * What words from the app that had the keyboard have usually been ended with (preferred.ts). A ring
 	 * round that button and nothing else: the default stays the default.
 	 */
-	| { type: 'suggest'; ending: 'copy' | 'ask' | 'task' }
+	| { type: 'suggest'; ending: 'copy' | 'ask' | 'task' | 'memory' }
 	/** Capture for dictation: the microphone runs, the bar stays out of sight. */
 	| { type: 'captureOnly' }
 	| { type: 'state'; state: 'idle' | 'listening' | 'thinking' | 'speaking' }
@@ -63,7 +63,7 @@ export type WindowEvent =
 	 */
 	| {
 			type: 'end'
-			how: 'dictate' | 'copy' | 'ask' | 'task'
+			how: 'dictate' | 'copy' | 'ask' | 'task' | 'memory'
 			/** The words as they stand on the bar, when they were edited by hand there. */
 			text?: string
 	  }
@@ -143,7 +143,7 @@ export type CaptureItem = {
 	at: string
 	/** Spoken into the bar, or into the held dictation key. */
 	source: 'bar' | 'dictation'
-	route: 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'command'
+	route: 'discard' | 'dictate' | 'copy' | 'ask' | 'task' | 'memory' | 'command'
 	/** Why it went there, in the router's words: "the phrase "open hosts"", "a noise, not a word". */
 	reason: string
 	text: string

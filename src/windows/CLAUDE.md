@@ -14,6 +14,8 @@ main/commands.ts   the phrases that run something instead of reaching the model 
                    read and written: the Commands pane edits them rather than handing you the file
 main/deliver.ts    getting the words into the app you were in: the clipboard first, then Ctrl+V
 main/task.ts       filing a capture in Tasker: its own ingest seam, the words and nothing else
+main/memory.ts     writing a capture down in ~/.bol/memory: Haiku shapes the words, the host writes
+                   the file and the one-line pointer in MEMORY.md
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
                    -- and reads it back for the History pane
@@ -37,10 +39,10 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 ```
 
 - `bun run windows` builds and starts it. `--talk` opens the bar, `--say="…"` asks without the microphone,
-  `--task="…"` files one in Tasker, `--settings` and `--threads` open those windows, `--quit` stops the
-  running copy; a second instance forwards its
-  arguments to the first. `--task=` is a route chosen by hand (router step 2), which is what the bar's
-  button is too -- so it is the one way to exercise the filing without a microphone.
+  `--task="…"` files one in Tasker, `--memory="…"` writes one down, `--settings` and `--threads` open those
+  windows, `--quit` stops the running copy; a second instance forwards its
+  arguments to the first. `--task=` and `--memory=` are routes chosen by hand (router step 2), which is
+  what the bar's buttons are too -- so they are the one way to exercise those two without a microphone.
 - `bun run build:portable` packages it (electron-builder.yml at the repo root), writing two things into
   `build/release`: `bol.exe`, one file that extracts itself to %TEMP% on every launch, and
   `Bol-<version>-win.zip`, which you unpack once and run from. Bol is a tray app you leave running, so
@@ -305,9 +307,9 @@ the plan and explains why the order is that way round.
   edge, so no pixel that used to do one thing now does another; ✓ is the one that moves because it is
   the one with a key of its own. Its icon is a stroked arc with a *filled* head -- a stroked chevron
   closes into a knot at 13px against the ring behind it, which the first version of it did.
-- Task goes somewhere now; Memory is still drawn on the bar and disabled. It needs an instruction set of
-  its own (docs/voice-routing.md phase 6); drawing it keeps the bar's shape from changing under the user
-  when it lands, and a disabled button says "later" where a missing one says nothing.
+- All three action buttons go somewhere now. The disabled branch in `drawActions` is kept all the same,
+  for the next route: a label arrives before the route behind it does, and a disabled button says "later"
+  where a missing one would change the bar's shape under the user the day it lands.
 - Which buttons the bar draws is `config.actionButtons`, sent to the page with the rest of the bar's
   `config`. The page draws whatever arrives, so adding a route later is a config value and a label --
   `ACTION_READY` in hud.ts is the list of the ones that go anywhere yet.
@@ -330,6 +332,35 @@ the plan and explains why the order is that way round.
   `whyItFailed` in task.ts walks `error.cause` for the next one, because "fetch failed" on its own
   cannot tell a name that will not resolve from a port with nothing on it from a chain that will not
   verify.
+- **Memory is the one route where the raw transcript is not good enough, and the only one that makes a
+  model call to fix that.** "um so remember that uh I always want the installer signed" is a thing you
+  said; it is not a memory anybody can read back in six weeks. So `memory.ts` makes one Haiku call
+  (`claude -p`, the lean flags copied from tidy.ts and for the same reason) and asks for four things: a
+  name, a one-line description, a type and the fact.
+- **The model shapes the text; the host writes the file.** Haiku is asked for tags and gets nowhere near
+  the disk. memory.ts picks the filename, writes the Markdown and appends the pointer to `MEMORY.md`
+  itself. That is what keeps the index right when the answer comes back in the wrong shape -- and the
+  reason every field has a fallback drawn from what was actually said, so there is no answer, including
+  no answer at all, that stops a memory being written. A model that said nothing is logged and the words
+  go down as they were spoken, named after their own first line. Nothing here can lose a capture; the
+  worst it can do is file one badly, and a badly filed memory can be edited.
+- The leash is the opposite shape to tidy's, because nothing is waiting on this one. Thirty seconds, not
+  eight -- a cold Claude Code measured 11.5 s for the first call of a session, so tidy's budget would
+  have thrown away the first memory every time -- and no length check at all: reshaping a sentence into a
+  memory is meant to change its length, which is the one thing tidy refuses.
+- **The file shape is Claude Code's, not Bol's.** The brain points its auto-memory at `~/.bol/memory`
+  (`autoMemoryDirectory` in src/typescript/session.ts), so a memory Bol writes and one Claude writes are
+  the same kind of file in the same index: frontmatter with `name`, `description` and `metadata.type`,
+  then the fact in prose. `metadata.source: bol` is the only thing added, so "which of you wrote this"
+  has an answer when both have been writing into the same folder.
+- `MEMORY.md` is appended to and never rewritten, for the reason `threads.jsonl` is: Claude Code is
+  appending to this file too, and rewriting a file something else is writing to is how lines get lost. A
+  name already taken becomes `-2`, never an overwrite -- two memories about one thing are two memories,
+  and overwriting the first is the one failure this route must not have. memory.test.ts covers the
+  shaping and the writing against a temporary folder, never the real ~/.bol.
+- `memoryInstruction` is a setting (the Actions pane) because that is what it is: prose saying what is
+  worth keeping. The *format* is not a setting -- the four tags are memory.ts's own demand, because it is
+  memory.ts that has to read the answer back.
 - **Settings can write commands.json, so it is checked against the same schema reading uses**
   (`upsertCommand`, `removeCommand`). A pane that could write a file the reader then refuses would
   take every other command down with it, so the writer parses the draft with `Command`, refuses a

@@ -230,6 +230,22 @@ describe('spoken commands', () => {
 		expect(decide({ capture, defaultRoute: 'dictate' }).route).toBe('ask')
 	})
 
+	test('the Memory button is a chosen route, and the words reach it as they were said', () => {
+		// The shaping happens after the router, in memory.ts: what goes down on paper is a model's job and
+		// what route this capture took is not.
+		const capture = spoken({ text: 'I always want the installer signed before it ships.', chosenAs: 'memory' })
+		const decision = decide({ capture })
+		expect(decision.route).toBe('memory')
+		expect(decision.text).toBe('I always want the installer signed before it ships.')
+		expect(decision.reason).toBe('you chose where it goes')
+	})
+
+	test('Memory beats a command phrase in the same words', () => {
+		// "Remember to add a task for the installer" is something to write down, not the add-task command.
+		const capture = spoken({ text: 'add a task for the installer', chosenAs: 'memory' })
+		expect(decide({ capture, commands: COMMANDS }).route).toBe('memory')
+	})
+
 	test('a route chosen by hand still loses to the gates', () => {
 		// Choosing where a cough goes does not make it worth sending anywhere.
 		const capture = spoken({ text: 'hm', chosenAs: 'ask', voicedMs: 60, longestRunMs: 60 })
