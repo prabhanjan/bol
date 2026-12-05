@@ -286,6 +286,25 @@ the plan and explains why the order is that way round.
   pressing the clipboard button copies four words rather than running anything.
 - ✕ writes the capture to History tagged `discard`, with its text. A capture happens once, and a cross
   pressed by mistake should not be the one way to lose one. Nothing is copied and nothing is pasted.
+- **↻ is a false start, and it is not an ending.** The first words of a capture are the ones most often
+  wrong -- the shortcut lands before you have started speaking, or you start again mid-sentence -- and
+  until this button the only cure was ✕ and a second trigger, which is two deliberate acts to undo half
+  a second of mistiming. It drops what has been heard and listens again without the bar leaving the
+  screen, so there is no re-trigger and no second window placement.
+- **It replaces the recognizer, not just the words on screen.** The session's socket is carrying the audio
+  of everything said so far, so clearing `#heard` alone would leave the old words arriving again as the
+  next final. `startListening` exists as its own function for exactly this: the bar can start listening
+  more than once without closing, and `generation` is bumped there so a token fetch still in flight from
+  the capture being replaced cannot start a second session on top of the new one.
+- **The microphone is not touched.** `startCapture` in the page is a no-op while a stream is already
+  running, so ↻ never tears down `getUserMedia` and asks for it again -- the gap is one cached token,
+  and the recognizer's own three-second audio queue covers the socket opening.
+- What ↻ drops still goes to History tagged `discard`, the way ✕'s does and for the same reason, with
+  `you started again` as the decision's reason so the two can be told apart afterwards.
+- ↻ sits to the left of ✓. The three buttons that were there keep their order and ✕ keeps the far
+  edge, so no pixel that used to do one thing now does another; ✓ is the one that moves because it is
+  the one with a key of its own. Its icon is a stroked arc with a *filled* head -- a stroked chevron
+  closes into a knot at 13px against the ring behind it, which the first version of it did.
 - Task goes somewhere now; Memory is still drawn on the bar and disabled. It needs an instruction set of
   its own (docs/voice-routing.md phase 6); drawing it keeps the bar's shape from changing under the user
   when it lands, and a disabled button says "later" where a missing one says nothing.

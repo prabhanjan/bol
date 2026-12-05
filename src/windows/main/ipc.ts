@@ -74,6 +74,12 @@ export type WindowEvent =
 	| { type: 'edit'; isOn: boolean }
 	/** The cross: keep nothing, but still record that it was said. */
 	| { type: 'cancel' }
+	/**
+	 * ↻: a false start. The words so far are recorded the way the cross's are and the bar begins again
+	 * without closing, which is the whole point of it -- a capture that began before you did used to mean
+	 * putting the bar away and triggering it afresh.
+	 */
+	| { type: 'restart' }
 	/** How tall the bar has drawn itself, so the window can be that and no more. */
 	| { type: 'size'; height: number }
 	| { type: 'micError'; message: string }

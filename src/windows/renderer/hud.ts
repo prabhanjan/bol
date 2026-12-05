@@ -27,6 +27,7 @@ const heard = document.querySelector<HTMLElement>('#heard')!
 const reply = document.querySelector<HTMLElement>('#reply')!
 const activity = document.querySelector<HTMLElement>('#activity')!
 const meterBars = [...document.querySelectorAll<HTMLElement>('#meter i')]
+const againButton = document.querySelector<HTMLButtonElement>('#again')!
 const sendButton = document.querySelector<HTMLButtonElement>('#send')!
 const copyButton = document.querySelector<HTMLButtonElement>('#copy')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
@@ -326,6 +327,12 @@ function end({ how }: { how: 'dictate' | 'copy' | 'ask' | 'task' }) {
 
 // The tick is the same ending as Enter and as a second Talk press: one meaning, three ways to say it.
 sendButton.addEventListener('click', () => end({ how: 'dictate' }))
+// Starting again is the host's to do: it owns the recognizer, whose socket is carrying everything said
+// so far. Clearing only the words on screen would leave them arriving again as the next final.
+againButton.addEventListener('click', () => {
+	stopEditing()
+	send({ event: { type: 'restart' } })
+})
 copyButton.addEventListener('click', () => end({ how: 'copy' }))
 stopButton.addEventListener('click', () => send({ event: { type: 'cancel' } }))
 heard.addEventListener('click', startEditing)

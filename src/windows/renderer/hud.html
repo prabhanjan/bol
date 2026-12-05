@@ -175,11 +175,19 @@
 				background: #e58a6b;
 			}
 
-			/* Nothing left to send once the words are on their way. */
+			/* Nothing left to send once the words are on their way, and nothing left to say again either. */
+			body:not(.state-listening) #again,
 			body:not(.state-listening) #send,
 			body:not(.state-listening) #copy {
 				display: none;
 			}
+
+			/*
+			 * ↻ goes to the left of ✓ rather than between the buttons: #status takes the slack, so the
+			 * three that were there keep their order and ✕ keeps the far edge. The group shifts, which is
+			 * why ↻ is next to ✓ and not next to ✕ -- ✓ has Enter, so it is the one that can afford
+			 * to move, and a mis-click on ↻ only writes the words to History and listens again.
+			 */
 
 			/*
 			 * What else these words could be. On the bar from the moment it opens, rather than behind a second
@@ -306,6 +314,24 @@
 				<div id="meter"><i></i><i></i><i></i><i></i><i></i></div>
 				<div id="status">Listening</div>
 				<div id="hint"></div>
+				<button id="again" type="button" title="Throw these words away and listen again">
+					<!--
+						A stroked arc with a filled head, not a stroked chevron: at 13px a thin arrowhead
+						closes up into a knot against the ring it sits on. The arc is heavier than the
+						clipboard's 1.5 for the same reason -- a circle that small needs the weight to read
+						as a circle at all.
+					-->
+					<svg viewBox="0 0 16 16" aria-hidden="true">
+						<path
+							d="M13.2 8A5.2 5.2 0 1 1 8 2.8"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.7"
+							stroke-linecap="round"
+						/>
+						<path d="M6.1 0.6 9.6 2.8 6.1 5z" fill="currentColor" />
+					</svg>
+				</button>
 				<button id="send" type="button" title="Put the words where you were typing">✓</button>
 				<button id="copy" type="button" title="Copy the words instead">
 					<svg viewBox="0 0 16 16" aria-hidden="true">

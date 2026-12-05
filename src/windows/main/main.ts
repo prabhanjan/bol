@@ -741,18 +741,39 @@ async function openBar() {
 	wasInFront = null
 	void readFront().then((front) => {
 		wasInFront = front
-		// Only while it is still listening: once the bar is thinking, the choice has already been made. And
-		// only for a button the bar is drawing -- a ring round nothing is a puzzle, not a hint.
-		if (state !== 'listening') return
-		const drawn = config.actionButtons.filter((name): name is 'ask' | 'task' => name === 'ask' || name === 'task')
-		const ending = suggestion({ choices, app: front?.process ?? null, among: ['copy', ...drawn] })
-		if (ending != null) send({ event: { type: 'suggest', ending } })
+		sendSuggestion()
 	})
 	if (claudeExecutable == null) {
 		send({ event: { type: 'error', message: 'Claude Code is not installed, or not on your PATH.' } })
 		hideBarSoon()
 		return
 	}
+	await startListening()
+}
+
+/**
+ * The ring round the button words from this app usually go to (preferred.ts). Only while the bar is still
+ * listening -- once it is thinking the choice has been made -- and only for a button the bar is drawing,
+ * because a ring round nothing is a puzzle rather than a hint. It is sent again after a restart: the page
+ * clears the ring along with the words, and the app you were in has not changed.
+ */
+function sendSuggestion() {
+	if (state !== 'listening') return
+	const drawn = config.actionButtons.filter((name): name is 'ask' | 'task' => name === 'ask' || name === 'task')
+	const chosen = suggestion({ choices, app: wasInFront?.process ?? null, among: ['copy', ...drawn] })
+	if (chosen != null) send({ event: { type: 'suggest', ending: chosen } })
+}
+
+/**
+ * The microphone and the recognizer, from nothing. Its own function because the bar can start listening
+ * more than once without closing: ↻ throws away a false start and begins again, and that has to be a
+ * new recognizer rather than a cleared screen -- the socket is carrying the audio of everything said so
+ * far, so the old words would come back as the next final.
+ *
+ * `generation` is bumped here rather than in `openBar`, so a token fetch still in flight from the capture
+ * being replaced cannot start a second session on top of this one.
+ */
+async function startListening() {
 	heard = { final: '', interim: '' }
 	activity = new VoiceActivity()
 	const opened = ++generation
@@ -760,6 +781,8 @@ async function openBar() {
 	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
 	send({ event: { type: 'listen' } })
+	// The page draws the bar again from scratch on `listen`, the ring included, so it is asked for again.
+	sendSuggestion()
 
 	const token = await accessToken({ isUserAction: true })
 	if (opened !== generation) return // the bar was closed while the token was being fetched
@@ -1044,8 +1067,8 @@ async function dictate({ text }: { text: string }) {
  * copied and nothing is pasted -- but a capture exists once, and a cross pressed by mistake should not
  * be the one way to lose one.
  */
-function rememberDropped() {
-	// The edited words when there are some: History should hold what was on the bar when the cross was
+function rememberDropped({ reason }: { reason: string }) {
+	// The edited words when there are some: History should hold what was on the bar when the button was
 	// pressed, not an earlier version of it.
 	const text = (edited ?? spokenText()).trim()
 	if (text === '') return
@@ -1058,16 +1081,34 @@ function rememberDropped() {
 		startedAs: null,
 		chosenAs: null,
 	}
-	const decision: Decision = { route: 'discard', text, reason: 'you pressed the cross' }
+	const decision: Decision = { route: 'discard', text, reason }
 	logCapture({ capture, decision, source: 'bar', speech })
 	void sendCaptures()
-	log({ msg: `bar: dropped by hand: ${text}` })
+	log({ msg: `bar: dropped by hand (${reason}): ${text}` })
+}
+
+/**
+ * ↻: that was a false start, listen again. The words so far are written to History the way the cross's
+ * are -- a capture happens once, and words dropped because the microphone was not ready yet are still
+ * words that were said. The bar never leaves the screen, which is the whole reason the button exists.
+ */
+async function listenAgain() {
+	if (state !== 'listening') return
+	rememberDropped({ reason: 'you started again' })
+	edited = null
+	ending = 'dictate'
+	// The page keeps its microphone: `startCapture` is a no-op while one is already running, so the stream
+	// is never torn down and asked for again. Only the recognizer is replaced.
+	listening?.cancel()
+	listening = null
+	activity = null
+	await startListening()
 }
 
 /** The cross: stop whatever is happening and put the bar away, keeping nothing. */
 function cancel() {
 	send({ event: { type: 'stopCapture' } })
-	if (state === 'listening') rememberDropped()
+	if (state === 'listening') rememberDropped({ reason: 'you pressed the cross' })
 	else log({ msg: `bar: stopped while ${state}` })
 	activity = null
 	listening?.cancel()
@@ -1432,6 +1473,9 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 			break
 		case 'cancel':
 			cancel()
+			break
+		case 'restart':
+			void listenAgain()
 			break
 		case 'micError':
 			log({ msg: `bar: ${message.message}` })
