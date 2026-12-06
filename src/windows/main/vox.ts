@@ -382,6 +382,9 @@ export class Vox {
 		this.handlers = null
 		this.onChange()
 		if (child == null) return
+		// Bol says so when the brain, the dictation watcher or the control helper goes; this is the only
+		// other child it owns, and a stop that left no line was the one shutdown the log did not explain.
+		log({ msg: 'vox: stopped' })
 		try {
 			child.stdin.write('{"op":"quit"}\n')
 			child.stdin.end()
