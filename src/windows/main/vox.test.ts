@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { findVox, isEnglishEnough, readFrames, spawnArgs } from './vox'
+import { findVox, isEnglishEnough, readFrames, spawnArgs, voiceLabel } from './vox'
 import { speakable } from './speakable'
 
 /** One frame as the tool writes it: magic, two lengths, the header as JSON, then the audio. */
@@ -155,5 +155,20 @@ describe('how it is spawned', () => {
 	test('a path with a space in it survives', () => {
 		const spawned = spawnArgs({ executable: 'C:\Program Files\vox\vox.cmd' })
 		expect(spawned.args[3]).toBe('""C:\Program Files\vox\vox.cmd" --serve"')
+	})
+})
+
+describe('what the tray says about the voice', () => {
+	// The Windows voices have no child, so whatever a leftover state says about one is beside the point.
+	test('the Windows voices are named whatever the child was doing', () => {
+		for (const state of ['loaded', 'loading', 'stopped'] as const) {
+			expect(voiceLabel({ engine: 'windows', state })).toBe('Voice: Windows voices')
+		}
+	})
+
+	test('vox is named by what its child is doing', () => {
+		expect(voiceLabel({ engine: 'vox', state: 'loaded' })).toBe('Voice: vox loaded')
+		expect(voiceLabel({ engine: 'vox', state: 'loading' })).toBe('Voice: vox starting…')
+		expect(voiceLabel({ engine: 'vox', state: 'stopped' })).toBe('Voice: vox not started')
 	})
 })

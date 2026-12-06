@@ -140,6 +140,21 @@ export function readFrames({ buffer }: { buffer: Buffer }): { frames: Frame[]; r
 	return { frames, rest, isLost: false }
 }
 
+/** What the child is doing, as much of it as anything outside this file has reason to know. */
+export type VoxState = 'loaded' | 'loading' | 'stopped'
+
+/**
+ * How the tray says who is about to read a reply. Here rather than in the menu it is shown in, because
+ * the pairing of engine and state is the one part of this worth a test: a state only means anything
+ * when vox is the chosen engine -- the Windows voices have no child to have one.
+ */
+export function voiceLabel({ engine, state }: { engine: 'windows' | 'vox'; state: VoxState }): string {
+	if (engine !== 'vox') return 'Voice: Windows voices'
+	if (state === 'loaded') return 'Voice: vox loaded'
+	if (state === 'loading') return 'Voice: vox starting…'
+	return 'Voice: vox not started'
+}
+
 export type VoxHandlers = {
 	/** One piece of the reply, ready to play. Pieces arrive in the order they are to be heard. */
 	onAudio: (audio: Buffer) => void
@@ -161,10 +176,24 @@ export class Vox {
 	private nextId = 1
 	private described: Record<string, unknown> = {}
 
-	constructor(private readonly executable: string) {}
+	/**
+	 * `onChange` is told every time the child comes up or goes away, so whatever shows the state -- the
+	 * tray menu -- is drawn again at the moment it changes rather than asked over and over.
+	 */
+	constructor(
+		private readonly executable: string,
+		private readonly onChange: () => void = () => {},
+	) {}
 
 	get isReady(): boolean {
 		return this.ready
+	}
+
+	/** Up, on its way up, or not there. */
+	get state(): VoxState {
+		if (this.ready) return 'loaded'
+		if (this.starting != null) return 'loading'
+		return 'stopped'
 	}
 
 	/**
@@ -190,7 +219,11 @@ export class Vox {
 		if (this.starting != null) return this.starting
 		this.starting = this.launch().finally(() => {
 			this.starting = null
+			this.onChange()
 		})
+		// Said here rather than inside `launch`: until the promise above has settled, `starting` is what
+		// makes the state "loading", and a failed start reported before it is cleared would read as one.
+		this.onChange()
 		return this.starting
 	}
 
@@ -261,6 +294,7 @@ export class Vox {
 					handlers?.onError(`vox exited (${String(code)}) mid-reply`)
 				}
 				settle(false, `exited with ${String(code)}`)
+				this.onChange()
 			})
 		})
 	}
@@ -346,6 +380,7 @@ export class Vox {
 		this.ready = false
 		this.current = null
 		this.handlers = null
+		this.onChange()
 		if (child == null) return
 		try {
 			child.stdin.write('{"op":"quit"}\n')

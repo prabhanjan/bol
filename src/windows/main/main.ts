@@ -94,7 +94,7 @@ import { readPrompts, writePrompt } from './prompts'
 import { captureId, sendTask } from './task'
 import { ClaudeSpeechToTextSession } from './stt-claude'
 import { speakable } from './speakable'
-import { findVox, isEnglishEnough, SAMPLE_RATE, Vox } from './vox'
+import { findVox, isEnglishEnough, SAMPLE_RATE, voiceLabel, Vox } from './vox'
 
 /** How long the bar stays up after Bol has finished answering. */
 const HIDE_DELAY_MS = 2_500
@@ -223,7 +223,7 @@ function ensureVox(): Vox | null {
 		log({ msg: 'vox: not found on this PC; the Windows voices will read replies' })
 		return null
 	}
-	vox = new Vox(executable)
+	vox = new Vox(executable, () => void refreshTrayMenu())
 	return vox
 }
 
@@ -231,6 +231,20 @@ function ensureVox(): Vox | null {
 function dropVox() {
 	vox?.stop()
 	vox = null
+	void refreshTrayMenu()
+}
+
+/**
+ * Drop the child and start a fresh one. Worth a menu item of its own because vox's own files cannot be
+ * replaced while a child of Bol's holds them open: rebuilding or moving the tool means ending this
+ * child first, and short of this that meant quitting Bol.
+ *
+ * It starts the child whether or not replies are being read out at the moment -- the same reading as
+ * the Voice pane's sample: asking for a restart is asking for this vox, now.
+ */
+function restartVox() {
+	dropVox()
+	void ensureVox()?.start()
 }
 
 /**
@@ -1568,7 +1582,9 @@ function sendConfig() {
 async function refreshTrayMenu() {
 	const signedIn = await account()
 	signedInPlan = signedIn?.plan ?? null
-	tray?.setContextMenu(
+	// A refresh still in flight when Bol quits has no tray left to draw into.
+	if (tray == null || tray.isDestroyed()) return
+	tray.setContextMenu(
 		Menu.buildFromTemplate([
 			{ label: `Talk to Bol (${hotkeyTitle({ shortcut: firstHotkey() })})`, click: () => void openBar() },
 			{ label: 'Settings…', click: () => openSettings() },
@@ -1585,6 +1601,10 @@ async function refreshTrayMenu() {
 					sendConfig()
 				},
 			},
+			{ label: voiceLabel({ engine: config.voiceEngine, state: vox?.state ?? 'stopped' }), enabled: false },
+			// There is only ever a child to stop when vox is the engine; the Windows voices start nothing.
+			{ label: 'Stop the voice', enabled: vox != null, click: () => dropVox() },
+			{ label: 'Restart the voice', enabled: config.voiceEngine === 'vox', click: () => restartVox() },
 			{ type: 'separator' },
 			{ label: 'New conversation', click: () => brain?.send({ command: { type: 'reset' } }) },
 			{ label: 'Restart the brain', click: () => brain?.restart() },
