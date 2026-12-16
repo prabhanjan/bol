@@ -996,6 +996,45 @@ function fillVoices() {
 	voice.value = voices.some((available) => available.name === chosen) ? chosen : ''
 }
 
+// Microphones ────────────────────────────────────────────────────────────────
+
+// Like the voices, the microphones are the system's, so the list is built here. One that is chosen but
+// not plugged in stays in the list, marked, so the setting is not silently changed by unplugging it.
+async function fillMicrophones() {
+	const select = $<HTMLSelectElement>('microphone')
+	const chosen = current?.microphone ?? null
+	const devices = await navigator.mediaDevices.enumerateDevices()
+	const names = [
+		...new Set(
+			devices
+				.filter((device) => device.kind === 'audioinput' && device.deviceId !== 'default')
+				.filter((device) => device.deviceId !== 'communications' && device.label !== '')
+				.map((device) => device.label),
+		),
+	]
+	select.textContent = ''
+	const auto = element({ tag: 'option', text: 'Windows default' })
+	auto.value = ''
+	select.append(auto)
+	for (const name of names) {
+		const option = element({ tag: 'option', text: name })
+		option.value = name
+		select.append(option)
+	}
+	if (chosen != null && !names.includes(chosen)) {
+		const missing = element({ tag: 'option', text: `${chosen} (not connected)` })
+		missing.value = chosen
+		select.append(missing)
+	}
+	select.value = chosen ?? ''
+}
+
+navigator.mediaDevices.addEventListener('devicechange', () => void fillMicrophones())
+$<HTMLSelectElement>('microphone').addEventListener('change', (e) => {
+	const value = (e.target as HTMLSelectElement).value
+	save({ change: { microphone: value === '' ? null : value } })
+})
+
 // Voice engine ────────────────────────────────────────────────────────────────
 // Two engines, one pane. The Windows voices and vox share nothing but the sample button, so each keeps
 // its own rows and only the chosen engine's are shown.
@@ -1119,6 +1158,7 @@ window.bolSettings.onEvent((event) => {
 			voxPath = event.vox.path
 			drawVoxNote()
 			fillVoices()
+			void fillMicrophones()
 			const plan = event.claude.plan ?? 'Claude'
 			$('engine-blurb').textContent =
 				`Everything Bol thinks and does runs in a Claude Code session through the Claude Agent SDK, on your ${plan} subscription. No API key is used.`

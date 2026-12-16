@@ -22,6 +22,8 @@ export type HostEvent =
 			speechRate: number
 			/** Play a tick when the microphone opens and closes. */
 			isTickEnabled: boolean
+			/** The microphone's name as Windows reports it; null is the default one. */
+			microphone: string | null
 	  }
 	/** Open the bar and start capturing. */
 	| { type: 'listen' }

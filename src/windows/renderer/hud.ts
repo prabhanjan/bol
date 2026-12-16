@@ -34,7 +34,13 @@ const copyButton = document.querySelector<HTMLButtonElement>('#copy')!
 const stopButton = document.querySelector<HTMLButtonElement>('#stop')!
 const actions = document.querySelector<HTMLElement>('#actions')!
 
-let settings = { isSpeechEnabled: true, voice: null as string | null, speechRate: 1.05, isTickEnabled: true }
+let settings = {
+	isSpeechEnabled: true,
+	voice: null as string | null,
+	speechRate: 1.05,
+	isTickEnabled: true,
+	microphone: null as string | null,
+}
 /** The transcript has been clicked and is being fixed by hand, so nothing else may write to it. */
 let isEditing = false
 /** The Talk shortcut, so the hint can name the key that also ends a capture. */
@@ -171,6 +177,14 @@ function onAudio(data: { pcm: ArrayBuffer; level: number }) {
 	drawLevel({ level: data.level })
 }
 
+/** The chosen microphone's device id, or null for the Windows default -- including when it has gone. */
+async function chosenMicrophone(): Promise<string | null> {
+	if (settings.microphone == null) return null
+	const devices = await navigator.mediaDevices.enumerateDevices()
+	const found = devices.find((device) => device.kind === 'audioinput' && device.label === settings.microphone)
+	return found?.deviceId ?? null
+}
+
 async function startCapture() {
 	if (capture != null || (startingId != null && startingId === captureId)) return
 	const id = ++captureId
@@ -182,10 +196,18 @@ async function startCapture() {
 		let microphoneMs = 0
 		let pipelineMs = 0
 		const [stream, { context, node }] = await Promise.all([
-			navigator.mediaDevices
-				.getUserMedia({
-					audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-				})
+			chosenMicrophone()
+				.then((deviceId) =>
+					navigator.mediaDevices.getUserMedia({
+						audio: {
+							...(deviceId == null ? {} : { deviceId: { exact: deviceId } }),
+							channelCount: 1,
+							echoCancellation: true,
+							noiseSuppression: true,
+							autoGainControl: true,
+						},
+					}),
+				)
 				.then((opened) => ((microphoneMs = since()), opened)),
 			capturePipeline().then((made) => ((pipelineMs = since()), made)),
 		])
@@ -372,6 +394,7 @@ window.bol.onEvent((event) => {
 				voice: event.voice,
 				speechRate: event.speechRate,
 				isTickEnabled: event.isTickEnabled,
+				microphone: event.microphone,
 			}
 			hotkey = event.hotkey
 			drawActions({ names: event.actionButtons })

@@ -151,9 +151,12 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   the renewal behind it. Before, 24 captures in the log sat 9-13 s on `claude` refreshing the token.
 - **The start tick means "recording now", not "the bar was asked to listen".** It sounds on the first
   audio the microphone delivers, and `mic: live N ms` in the log says how long that took and on which
-  device. Measured here: about 1 s, nearly all of it a Bluetooth headset switching to its hands-free
-  profile -- a wired or built-in microphone is a few hundred ms. The tick used to play before
-  `getUserMedia` returned, which told you to speak into a microphone that was not open yet.
+  device. Measured here, in a process that has captured once: the built-in microphone array delivers
+  sound 50 ms after the request, a Bluetooth headset 610 ms -- every time, because it has to switch to
+  its hands-free profile. The first capture after launch adds about 300 ms to either. That is what the
+  Microphone setting is for (`microphone`, a device name, Bol's alone: the Windows default is left as
+  it is). The tick used to play before `getUserMedia` returned, which told you to speak into a
+  microphone that was not open yet.
 - The capture's AudioContext and worklet are made once at page load and suspended between captures;
   only the microphone stream is opened and closed per capture (the privacy light follows the stream).
   Making them per press cost 0.86-1.28 s here. A stop while a capture is still opening now closes the

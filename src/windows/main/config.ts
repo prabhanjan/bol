@@ -54,6 +54,14 @@ export const Config = z.object({
 	 * question the eyes cannot answer and a sound can.
 	 */
 	isTickEnabled: z.boolean().default(true),
+	/**
+	 * The microphone Bol listens with, by the name Windows gives it; null is the Windows default. Bol's
+	 * own choice, so every other app keeps the default -- the point is a Bluetooth headset, whose mic
+	 * costs about 0.6 s per capture switching to hands-free, where the built-in one measured 50 ms.
+	 * A name rather than a device id: it reads in the file, and a mic that has gone falls back to the
+	 * default instead of failing.
+	 */
+	microphone: z.string().nullable().default(null),
 	/** A voice name as the system reports it; null picks the system default. */
 	voice: z.string().nullable().default(null),
 	speechRate: z.number().min(0.5).max(2).default(1.05),
