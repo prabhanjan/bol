@@ -48,19 +48,8 @@ export type HostEvent =
 	| { type: 'activity'; text: string }
 	/** Claude's reply as it streams. */
 	| { type: 'reply'; text: string }
-	/**
-	 * The finished reply: shown and, unless speech is off, read out loud.
-	 *
-	 * `speak` says who says it, and the host decides -- it is the only side that knows the setting,
-	 * whether the vox child is loaded, and whether the words are in a language it can manage.
-	 * `windows` means the window speaks it itself with `speechSynthesis`; `vox` means audio is on its
-	 * way as `speech` frames; `off` means show it and say nothing.
-	 */
-	| { type: 'result'; text: string; isError: boolean; speak: 'windows' | 'vox' | 'off' }
-	/** One piece of a vox reply: 24 kHz mono signed 16-bit PCM, played in the order it arrives. */
-	| { type: 'speech'; pcm: ArrayBuffer; sampleRate: number }
-	/** No more pieces are coming; speaking is over once what is already queued has played. */
-	| { type: 'speechEnd' }
+	/** The finished reply: shown and, unless speech is off, read out loud. */
+	| { type: 'result'; text: string; isError: boolean }
 	| { type: 'error'; message: string }
 	| { type: 'hide' }
 
@@ -201,12 +190,6 @@ export type SettingsEvent =
 			workspaceDefault: string
 			/** Your home folder, so Settings can write the short `~\...` form of a path. */
 			home: string
-			/**
-			 * Where vox was found, or null if this PC has not got it. Settings cannot look for itself --
-			 * the window has no filesystem -- and the pane has to be able to say "switched on but not
-			 * installed" rather than let someone choose a voice that will never speak.
-			 */
-			vox: { path: string | null }
 	  }
 	| { type: 'plan'; limits: PlanLimit[] | null; error?: string; isLoading?: boolean }
 	/**
@@ -250,14 +233,6 @@ export type SettingsEvent =
 	| { type: 'commands'; items: CommandItem[]; error: string | null }
 	/** Everything Bol has heard, newest first. */
 	| { type: 'captures'; items: CaptureItem[] }
-	/**
-	 * Audio for the Voice pane's sample, when the engine being previewed is vox. The Windows voices
-	 * are previewed in the window itself -- `speechSynthesis` is right there -- but vox runs as a child
-	 * of the host, so its sample has to come back the same way a reply's audio does.
-	 */
-	| { type: 'sample'; pcm: ArrayBuffer; sampleRate: number }
-	/** The sample is finished, or could not be made: `error` says which, worded for the pane. */
-	| { type: 'sampleEnd'; error: string | null }
 	| { type: 'saved' }
 
 export type SettingsInput =
@@ -289,8 +264,6 @@ export type SettingsInput =
 				| 'captures'
 				| 'spend'
 	  }
-	/** Say this with vox, so the Voice pane can preview the engine it is actually set to. */
-	| { type: 'testVoice'; text: string }
 	| { type: 'pickWorkspace' }
 	| { type: 'launchAtLogin'; isOn: boolean }
 	| { type: 'brain'; action: 'restart' | 'reset' }

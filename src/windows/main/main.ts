@@ -93,8 +93,6 @@ import { planUsage } from './plan-usage'
 import { readPrompts, writePrompt } from './prompts'
 import { captureId, sendTask } from './task'
 import { ClaudeSpeechToTextSession } from './stt-claude'
-import { speakable } from './speakable'
-import { findVox, isEnglishEnough, SAMPLE_RATE, voiceLabel, Vox } from './vox'
 
 /** How long the bar stays up after Bol has finished answering. */
 const HIDE_DELAY_MS = 2_500
@@ -192,104 +190,6 @@ let seq = 0
 /** Rises every time the bar opens or closes, so work started for an earlier one can drop out. */
 let generation = 0
 
-/**
- * The vox child, when the voice is switched on and this PC has the tool. Null is the ordinary case:
- * the Windows voices need nothing started, so nobody who has not opted in pays for this.
- */
-let vox: Vox | null = null
-
-/**
- * Start vox loading, if it is wanted and not loading already.
- *
- * Called when a capture opens rather than at launch, for two reasons. A loaded vox holds about 90 MB,
- * which is not worth holding on a PC where nobody ever speaks to Bol; and it needs about 740 ms to
- * load, which is time there is plenty of while someone is still talking. By the time there is a reply
- * to read it is ready -- and if it is not, the reply goes to the Windows voices and is not delayed.
- */
-function warmVox() {
-	if (!config.isSpeechEnabled || config.voiceEngine !== 'vox') return
-	void ensureVox()?.start()
-}
-
-/**
- * The child, made if this PC has the tool and it has not been made yet. Separate from `warmVox` so the
- * Voice pane's sample can start it on its own: someone choosing a voice wants to hear it whether or
- * not replies are being read out at the moment.
- */
-function ensureVox(): Vox | null {
-	if (vox != null) return vox
-	const executable = findVox({ configured: config.voxPath })
-	if (executable == null) {
-		log({ msg: 'vox: not found on this PC; the Windows voices will read replies' })
-		return null
-	}
-	vox = new Vox(executable, () => void refreshTrayMenu())
-	return vox
-}
-
-/** Shut the child down and forget it, so a changed setting or path is picked up afresh. */
-function dropVox() {
-	vox?.stop()
-	vox = null
-	void refreshTrayMenu()
-}
-
-/**
- * Drop the child and start a fresh one. Worth a menu item of its own because vox's own files cannot be
- * replaced while a child of Bol's holds them open: rebuilding or moving the tool means ending this
- * child first, and short of this that meant quitting Bol.
- *
- * It starts the child whether or not replies are being read out at the moment -- the same reading as
- * the Voice pane's sample: asking for a restart is asking for this vox, now.
- */
-function restartVox() {
-	dropVox()
-	void ensureVox()?.start()
-}
-
-/**
- * Who reads this reply out loud. Every answer but `vox` is the Windows voices, which is the point:
- * they are installed, they have this PC's languages, and they are what Bol did before any of this.
- */
-function chooseVoice({ text }: { text: string }): 'windows' | 'vox' | 'off' {
-	if (!config.isSpeechEnabled || text === '') return 'off'
-	if (config.voiceEngine !== 'vox') return 'windows'
-	if (vox?.canSay !== true) return 'windows'
-	if (!isEnglishEnough({ text })) {
-		log({ msg: 'vox: this reply is not English; the Windows voices will read it' })
-		return 'windows'
-	}
-	return 'vox'
-}
-
-/**
- * Hand the reply to vox and forward its audio to the window as it arrives, a sentence at a time, so
- * the first one plays while the rest is still being made.
- */
-function sayWithVox({ text }: { text: string }) {
-	const started = vox?.say({
-		text,
-		voice: config.voxVoice,
-		handlers: {
-			onAudio: (audio) => {
-				const pcm = audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength)
-				send({ event: { type: 'speech', pcm: pcm as ArrayBuffer, sampleRate: SAMPLE_RATE } })
-			},
-			onDone: () => send({ event: { type: 'speechEnd' } }),
-			onError: (message) => {
-				// Too late to hand this to the Windows voices: the window has already been told who is
-				// speaking. End the turn rather than leave the bar waiting for audio that is not coming.
-				log({ msg: `vox: ${message}` })
-				send({ event: { type: 'speechEnd' } })
-			},
-		},
-	})
-	if (started !== true) {
-		log({ msg: 'vox: would not take the reply; nothing will be said' })
-		send({ event: { type: 'speechEnd' } })
-	}
-}
-
 function send({ event }: { event: HostEvent }) {
 	window?.webContents.send(HOST_CHANNEL, event)
 }
@@ -354,10 +254,6 @@ function hideBar() {
 	cancelHide()
 	ending = 'dictate'
 	edited = null
-	// Whatever vox is still synthesizing is for a reply nobody is listening to now. The tool cannot be
-	// stopped part way through, so its remaining frames are dropped instead -- at ~45x real time they
-	// are a few tens of milliseconds behind, and playing them over the next reply is the bug this avoids.
-	vox?.forget()
 	window?.setFocusable(false)
 	generation++
 	send({ event: { type: 'hide' } })
@@ -566,52 +462,9 @@ function sendSettingsConfig() {
 			},
 			workspaceDefault: WORKSPACE_DIR,
 			home: homedir(),
-			vox: { path: findVox({ configured: config.voxPath }) },
 		},
 	})
 	sendSettings({ event: { type: 'brain', state: brainState } })
-}
-
-/**
- * Say the Voice pane's sample with vox and send the audio to Settings.
- *
- * It starts the child if it is not up yet, which is the one place in Bol that happens outside a
- * capture: pressing Play is someone asking to hear this voice now, and a preview that did nothing
- * until the next time they spoke to Bol would be no preview at all.
- */
-async function sampleWithVox({ text }: { text: string }) {
-	const spoken = speakable({ text })
-	if (spoken === '') {
-		sendSettings({ event: { type: 'sampleEnd', error: 'There is nothing in the sample to say.' } })
-		return
-	}
-	const child = ensureVox()
-	const isUp = child != null ? await child.start() : false
-	if (!isUp || child?.canSay !== true) {
-		sendSettings({
-			event: {
-				type: 'sampleEnd',
-				error:
-					findVox({ configured: config.voxPath }) == null
-						? 'vox is not installed on this PC.'
-						: 'vox would not start. The log has the reason.',
-			},
-		})
-		return
-	}
-	const started = child.say({
-		text: spoken,
-		voice: config.voxVoice,
-		handlers: {
-			onAudio: (audio) => {
-				const pcm = audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength)
-				sendSettings({ event: { type: 'sample', pcm: pcm as ArrayBuffer, sampleRate: SAMPLE_RATE } })
-			},
-			onDone: () => sendSettings({ event: { type: 'sampleEnd', error: null } }),
-			onError: (message) => sendSettings({ event: { type: 'sampleEnd', error: message } }),
-		},
-	})
-	if (!started) sendSettings({ event: { type: 'sampleEnd', error: 'vox would not take the sample.' } })
 }
 
 /** The week's dictations, newest first. A short file read beats keeping them in memory. */
@@ -791,9 +644,6 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 	config = { ...config, ...change }
 	writeConfig({ config })
 	if (change.hotkeys != null) registerHotkeys()
-	// Switching the voice off, or pointing it somewhere else, drops the child: it is ~90 MB held for
-	// nothing, and a new path has to be looked up rather than remembered.
-	if (change.voiceEngine !== undefined || change.voxPath !== undefined) dropVox()
 	if (
 		change.isDictationEnabled !== undefined ||
 		change.dictationKey != null ||
@@ -933,9 +783,6 @@ async function startListening() {
 	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
 	send({ event: { type: 'listen' } })
-	// vox is not warmed here any more. This is the moment the microphone is opening and the recognizer
-	// connecting, and a Python process loading a model beside them is the last thing that moment needs --
-	// most captures are dictations, which are never spoken at all. It is warmed when an ask goes out.
 	// The page draws the bar again from scratch on `listen`, the ring included, so it is asked for again.
 	sendSuggestion()
 
@@ -1088,8 +935,6 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 		return
 	}
 	if (decision.route !== 'command') {
-		// The one route that is read out loud, and the model takes seconds to answer: vox loads in under one.
-		warmVox()
 		brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
 		return
 	}
@@ -1313,14 +1158,9 @@ function handleBrainEvent({ event }: { event: BrainEvent }) {
 			const text = typeof event['text'] === 'string' ? event['text'] : ''
 			if (text === '') break
 			log({ msg: `replied: ${text.replace(/\s+/g, ' ')}` })
-			// The words a voice would say, not the ones on screen: the bar shows the reply as written,
-			// and who speaks it depends on what is left once the markdown is gone.
-			const spoken = speakable({ text })
-			const speak = chooseVoice({ text: spoken })
-			setState({ next: speak === 'off' ? 'idle' : 'speaking' })
-			send({ event: { type: 'result', text, isError: event['isError'] === true, speak } })
-			if (speak === 'off') hideBarSoon()
-			if (speak === 'vox') sayWithVox({ text: spoken })
+			setState({ next: config.isSpeechEnabled ? 'speaking' : 'idle' })
+			send({ event: { type: 'result', text, isError: event['isError'] === true } })
+			if (!config.isSpeechEnabled) hideBarSoon()
 			break
 		}
 		case 'idle':
@@ -1585,9 +1425,7 @@ function sendConfig() {
 async function refreshTrayMenu() {
 	const signedIn = await account()
 	signedInPlan = signedIn?.plan ?? null
-	// A refresh still in flight when Bol quits has no tray left to draw into.
-	if (tray == null || tray.isDestroyed()) return
-	tray.setContextMenu(
+	tray?.setContextMenu(
 		Menu.buildFromTemplate([
 			{ label: `Talk to Bol (${hotkeyTitle({ shortcut: firstHotkey() })})`, click: () => void openBar() },
 			{ label: 'Settings…', click: () => openSettings() },
@@ -1604,10 +1442,6 @@ async function refreshTrayMenu() {
 					sendConfig()
 				},
 			},
-			{ label: voiceLabel({ engine: config.voiceEngine, state: vox?.state ?? 'stopped' }), enabled: false },
-			// There is only ever a child to stop when vox is the engine; the Windows voices start nothing.
-			{ label: 'Stop the voice', enabled: vox != null, click: () => dropVox() },
-			{ label: 'Restart the voice', enabled: config.voiceEngine === 'vox', click: () => restartVox() },
 			{ type: 'separator' },
 			{ label: 'New conversation', click: () => brain?.send({ command: { type: 'reset' } }) },
 			{ label: 'Restart the brain', click: () => brain?.restart() },
@@ -1792,9 +1626,6 @@ ipcMain.on(SETTINGS_INPUT_CHANNEL, (_event, input: SettingsInput) => {
 		case 'launchAtLogin':
 			app.setLoginItemSettings({ openAtLogin: input.isOn })
 			sendSettingsConfig()
-			break
-		case 'testVoice':
-			sampleWithVox({ text: input.text })
 			break
 		case 'open':
 			if (input.what === 'usage') void shell.openExternal('https://claude.ai/settings/usage')
@@ -1989,6 +1820,5 @@ if (!app.requestSingleInstanceLock()) {
 		dictation?.stop()
 		brain?.stop()
 		control.stop()
-		dropVox()
 	})
 }

@@ -5,7 +5,6 @@
 // Captured audio goes to the host as 16 kHz mono signed 16-bit PCM, which is what the recognizer wants.
 
 import type { HostEvent, WindowEvent } from '../main/ipc'
-import { speakable } from '../main/speakable'
 
 declare global {
 	interface Window {
@@ -254,6 +253,19 @@ function drawLevel({ level }: { level: number }) {
 
 // Speaking ────────────────────────────────────────────────────────────────────
 
+/** Markdown the model slipped in anyway, taken back out before the voice reads it. */
+function speakable({ text }: { text: string }): string {
+	return text
+		.replace(/```[\s\S]*?```/g, ' ')
+		.replace(/`([^`]*)`/g, '$1')
+		.replace(/\*\*([^*]*)\*\*/g, '$1')
+		.replace(/\*([^*]*)\*/g, '$1')
+		.replace(/^#{1,6}\s*/gm, '')
+		.replace(/^[-*]\s+/gm, '')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.trim()
+}
+
 function pickVoice(): SpeechSynthesisVoice | null {
 	const voices = speechSynthesis.getVoices()
 	if (voices.length === 0) return null
@@ -262,93 +274,6 @@ function pickVoice(): SpeechSynthesisVoice | null {
 		if (chosen != null) return chosen
 	}
 	return voices.find((voice) => voice.lang.startsWith('en') && voice.localService) ?? voices[0] ?? null
-}
-
-// Playing what vox sends ──────────────────────────────────────────────────────
-//
-// The host turns a reply into 24 kHz mono signed 16-bit PCM, a sentence at a time, and sends the bytes
-// here because this is the only place with an audio context to play them in. Pieces are scheduled one
-// after another on the context's own clock rather than played when they arrive: a `start()` timed off
-// wall-clock arrival leaves an audible seam at every sentence boundary, and the first piece is often
-// still playing when the second is made.
-
-/** Its own context, like the ticks have: this one runs at vox's rate so nothing is resampled. */
-let player: AudioContext | null = null
-/** The instant, on the context's clock, that the next piece should begin. */
-let playAt = 0
-/** Pieces scheduled and not yet finished. */
-let playing = 0
-/** Whether more pieces may still arrive for this reply. */
-let isReplyOpen = false
-/**
- * Rises whenever a reply starts or the bar closes. A piece that finishes after that belongs to a reply
- * nobody is listening to, and must not be the one that reports the speaking as done.
- */
-let replyToken = 0
-
-/** A new vox reply: forget anything still scheduled from the last one. */
-function beginVoxReply() {
-	stopVoxReply()
-	isReplyOpen = true
-}
-
-function playPiece({ pcm, sampleRate }: { pcm: ArrayBuffer; sampleRate: number }) {
-	const samples = new Int16Array(pcm, 0, Math.floor(pcm.byteLength / 2))
-	if (samples.length === 0) return
-	try {
-		player ??= new AudioContext({ sampleRate })
-		void player.resume()
-		const context = player
-		const buffer = context.createBuffer(1, samples.length, sampleRate)
-		const channel = buffer.getChannelData(0)
-		// 32768 rather than 32767: the negative rail is -32768, and dividing by the positive one
-		// would push the loudest troughs just past -1.
-		for (let i = 0; i < samples.length; i += 1) channel[i] = (samples[i] ?? 0) / 32768
-		const source = context.createBufferSource()
-		source.buffer = buffer
-		source.connect(context.destination)
-		// Never behind the clock: a start time already in the past plays immediately and overlaps
-		// whatever is still sounding.
-		playAt = Math.max(playAt, context.currentTime)
-		const mine = replyToken
-		playing += 1
-		source.onended = () => {
-			if (mine !== replyToken) return
-			playing -= 1
-			finishWhenDrained()
-		}
-		source.start(playAt)
-		playAt += buffer.duration
-	} catch {
-		// No context, no audio: end the turn rather than leave the bar on `speaking` for ever.
-		isReplyOpen = false
-		playing = 0
-		send({ event: { type: 'speechDone' } })
-	}
-}
-
-/** The host has no more pieces; once what is queued has played, the reply has been read. */
-function endVoxReply() {
-	isReplyOpen = false
-	finishWhenDrained()
-}
-
-function finishWhenDrained() {
-	if (isReplyOpen || playing > 0) return
-	send({ event: { type: 'speechDone' } })
-}
-
-/** Drop everything scheduled, without closing the context: the next reply reuses it. */
-function stopVoxReply() {
-	replyToken += 1
-	isReplyOpen = false
-	playing = 0
-	playAt = 0
-	if (player != null) {
-		// Closing and remaking the context per reply costs tens of milliseconds and a device change;
-		// suspending it is enough to silence what is scheduled.
-		void player.suspend().then(() => player?.resume())
-	}
 }
 
 function speak({ text }: { text: string }) {
@@ -444,26 +369,16 @@ window.bol.onEvent((event) => {
 			activity.textContent = ''
 			reply.textContent = event.text
 			reply.classList.toggle('is-error', event.isError)
-			// Who speaks is the host's decision (see HostEvent.result): it is the side that knows the
-			// setting, whether vox is loaded, and whether the words are in a language it can manage.
-			if (event.speak === 'vox') beginVoxReply()
-			else if (event.speak === 'windows') speak({ text: event.text })
+			if (settings.isSpeechEnabled) speak({ text: event.text })
 			break
 		case 'error':
 			activity.textContent = ''
 			reply.textContent = event.message
 			reply.classList.add('is-error')
 			break
-		case 'speech':
-			playPiece({ pcm: event.pcm, sampleRate: event.sampleRate })
-			break
-		case 'speechEnd':
-			endVoxReply()
-			break
 		case 'hide':
 			stopCapture()
 			speechSynthesis.cancel()
-			stopVoxReply()
 			body.classList.remove('is-open')
 			reset()
 			break

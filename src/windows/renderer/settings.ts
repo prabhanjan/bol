@@ -37,8 +37,6 @@ const ACTION_BUTTONS = ['task', 'memory', 'ask'] as const
 let current: Config | null = null
 /** True while the host's values are being written into the controls, so that does not look like an edit. */
 let isLoading = false
-/** Where the host found vox, or null if it did not: the Voice pane says so rather than failing quietly. */
-let voxPath: string | null = null
 
 function send({ input }: { input: SettingsInput }) {
 	window.bolSettings.send(input)
@@ -1035,65 +1033,6 @@ $<HTMLSelectElement>('microphone').addEventListener('change', (e) => {
 	save({ change: { microphone: value === '' ? null : value } })
 })
 
-// Voice engine ────────────────────────────────────────────────────────────────
-// Two engines, one pane. The Windows voices and vox share nothing but the sample button, so each keeps
-// its own rows and only the chosen engine's are shown.
-
-/** Show the rows and notes belonging to `engine`, and hide the other engine's. */
-function showEngine({ engine }: { engine: Config['voiceEngine'] }) {
-	for (const row of document.querySelectorAll<HTMLElement>('[data-engine]')) {
-		row.classList.toggle('is-off', row.dataset['engine'] !== engine)
-	}
-}
-
-/** What the vox note says, which is mostly about whether vox is on this PC at all. */
-function drawVoxNote() {
-	$('vox-note').textContent =
-		voxPath == null
-			? 'vox is not installed, so replies are read by the Windows voice. Build it and run its scripts/install-shim.ps1, or put its path in bol.json.'
-			: `A 4.5M-parameter model running on this PC, from ${shortPath({ path: voxPath })}. Replies that are not English are read by the Windows voice instead.`
-}
-
-// The sample. A Windows voice is spoken here, because `speechSynthesis` is here; vox runs as a child of
-// the host, so its audio arrives as PCM the way a reply's does, and is played the same way.
-
-/** Its own context, at vox's rate, so nothing is resampled. */
-let sampler: AudioContext | null = null
-/** The instant, on the sampler's clock, that the next piece should begin. */
-let sampleAt = 0
-
-function playSample({ pcm, sampleRate }: { pcm: ArrayBuffer; sampleRate: number }) {
-	const samples = new Int16Array(pcm, 0, Math.floor(pcm.byteLength / 2))
-	if (samples.length === 0) return
-	try {
-		sampler ??= new AudioContext({ sampleRate })
-		void sampler.resume()
-		const context = sampler
-		const buffer = context.createBuffer(1, samples.length, sampleRate)
-		const channel = buffer.getChannelData(0)
-		// 32768, not 32767: the negative rail is -32768, and the positive one would push troughs past -1.
-		for (let i = 0; i < samples.length; i += 1) channel[i] = (samples[i] ?? 0) / 32768
-		const source = context.createBufferSource()
-		source.buffer = buffer
-		source.connect(context.destination)
-		// Never behind the clock: a start already in the past plays at once, over what is still sounding.
-		sampleAt = Math.max(sampleAt, context.currentTime)
-		source.start(sampleAt)
-		sampleAt += buffer.duration
-	} catch {
-		// Nothing to play it with. `sampleEnd` frees the button either way.
-	}
-}
-
-/** Drop whatever a previous press left sounding, and let the button be pressed again. */
-function stopSample() {
-	sampleAt = 0
-	// Suspending silences what is scheduled without the cost of remaking the context for the next press.
-	if (sampler != null) void sampler.suspend().then(() => sampler?.resume())
-	speechSynthesis.cancel()
-	$<HTMLButtonElement>('test-voice').disabled = false
-}
-
 // Host events ─────────────────────────────────────────────────────────────────
 
 window.bolSettings.onEvent((event) => {
@@ -1152,11 +1091,6 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('speech').checked = event.config.isSpeechEnabled
 			$<HTMLInputElement>('rate').value = String(event.config.speechRate)
 			$('rate-value').textContent = `${event.config.speechRate.toFixed(2)}×`
-			$<HTMLSelectElement>('voice-engine').value = event.config.voiceEngine
-			$<HTMLSelectElement>('vox-voice').value = event.config.voxVoice
-			showEngine({ engine: event.config.voiceEngine })
-			voxPath = event.vox.path
-			drawVoxNote()
 			fillVoices()
 			void fillMicrophones()
 			const plan = event.claude.plan ?? 'Claude'
@@ -1264,14 +1198,6 @@ window.bolSettings.onEvent((event) => {
 			break
 		case 'health':
 			drawHealth({ event })
-			break
-		case 'sample':
-			playSample({ pcm: event.pcm, sampleRate: event.sampleRate })
-			break
-		case 'sampleEnd':
-			$<HTMLButtonElement>('test-voice').disabled = false
-			// The note is where the pane says things about vox, so a sample that could not be made says it there.
-			if (event.error != null) $('vox-note').textContent = event.error
 			break
 		case 'saved':
 			$('saved').classList.add('is-shown')
@@ -1554,18 +1480,6 @@ $<HTMLSelectElement>('voice').addEventListener('change', (e) => {
 	const value = (e.target as HTMLSelectElement).value
 	save({ change: { voice: value === '' ? null : value } })
 })
-$<HTMLSelectElement>('voice-engine').addEventListener('change', (e) => {
-	const engine = (e.target as HTMLSelectElement).value as Config['voiceEngine']
-	// Switching engines mid-sample would leave the other one's audio playing under the new rows.
-	stopSample()
-	showEngine({ engine })
-	drawVoxNote()
-	save({ change: { voiceEngine: engine } })
-})
-$<HTMLSelectElement>('vox-voice').addEventListener('change', (e) => {
-	stopSample()
-	save({ change: { voxVoice: (e.target as HTMLSelectElement).value as Config['voxVoice'] } })
-})
 
 // Sliders write their number as they move and only save when let go.
 const hold = $<HTMLInputElement>('dictation-hold')
@@ -1578,19 +1492,9 @@ rate.addEventListener('change', () => save({ change: { speechRate: Number(rate.v
 
 $<HTMLInputElement>('memory-search').addEventListener('input', () => drawMemories())
 
-// Play Sample previews the engine that is chosen. A button that always played the Windows voice would
-// be worse than none: it would tell you vox sounds like SAPI.
 $<HTMLButtonElement>('test-voice').addEventListener('click', () => {
-	const text = $<HTMLInputElement>('sample').value
-	stopSample()
-	if ($<HTMLSelectElement>('voice-engine').value === 'vox') {
-		// The host answers with audio, or with a reason for the note; either frees the button again.
-		$<HTMLButtonElement>('test-voice').disabled = true
-		drawVoxNote()
-		send({ input: { type: 'testVoice', text } })
-		return
-	}
-	const utterance = new SpeechSynthesisUtterance(text)
+	speechSynthesis.cancel()
+	const utterance = new SpeechSynthesisUtterance($<HTMLInputElement>('sample').value)
 	const chosen = speechSynthesis
 		.getVoices()
 		.find((available) => available.name === $<HTMLSelectElement>('voice').value)

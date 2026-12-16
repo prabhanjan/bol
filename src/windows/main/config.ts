@@ -65,21 +65,6 @@ export const Config = z.object({
 	/** A voice name as the system reports it; null picks the system default. */
 	voice: z.string().nullable().default(null),
 	speechRate: z.number().min(0.5).max(2).default(1.05),
-	/**
-	 * Which voice reads the replies. `windows` is the SAPI voices installed on this PC, through
-	 * `speechSynthesis` -- always available, every language Windows has, and the default. `vox` is a
-	 * local text-to-speech tool run as a child process (vox.ts): it sounds considerably better, costs
-	 * nothing per word and needs no network, but it speaks American English only and has to be
-	 * installed separately, so it is something you switch on rather than something you get.
-	 *
-	 * Windows remains the fallback whatever this says: a reply in another language, a PC without the
-	 * tool, or a tool that stops answering all go there instead of going unsaid.
-	 */
-	voiceEngine: z.enum(['windows', 'vox']).default('windows'),
-	/** Where vox is; null looks on PATH and in the places a checkout of it would be. */
-	voxPath: z.string().nullable().default(null),
-	/** Which of vox's two voices: F2 is female, M2 male. */
-	voxVoice: z.enum(['F2', 'M2']).default('F2'),
 	/** Where the brain's Claude Code runs; null means ~/.bol/workspace. */
 	workspaceDir: z.string().nullable().default(null),
 	/** Hold a key, speak, let go, and the words are typed into whatever app you were in. */

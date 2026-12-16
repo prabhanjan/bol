@@ -17,8 +17,6 @@ main/task.ts       filing a capture in Tasker: its own ingest seam, the words an
 main/memory.ts     writing a capture down in ~/.bol/memory: Haiku shapes the words, the host writes
                    the file and the one-line pointer in MEMORY.md
 main/voice-activity.ts how much of a capture held speech, so a trigger nobody spoke into is dropped
-main/vox.ts        the optional local voice: a `vox --serve` child this host owns, text in, PCM out
-main/speakable.ts  the markdown taken back out of a reply before any voice reads it -- both use it
 main/captures.ts   one line per capture in ~/.bol/captures.jsonl: what was heard, where it went, why
                    -- and reads it back for the History pane
 main/dictation.ts  hold a key, speak, let go: the words are typed where you were
@@ -74,13 +72,6 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
 - Audio and speech must stay in the renderer: `getUserMedia` and the SAPI voices behind `speechSynthesis`
   only exist there. The speech WebSocket must stay in main: a browser WebSocket cannot set the
   `Authorization` header the endpoint needs.
-- Two voices, one rule. The Windows voices are the default and the fallback; vox (its own project, a
-  command line tool, because a voice is worth more than one application) is opt-in per
-  `voiceEngine`. The child lives in main, where child processes live, and sends PCM to the window,
-  where the only audio context is -- so `main/vox.ts` never makes a sound. Main picks the voice
-  *before* the reply is sent (`chooseVoice`, on `Vox.canSay`), because the window has to be told who
-  is speaking in the same message as the words: vox not loaded, not installed, or a reply that is not
-  English all fall back to Windows, and only a failure *after* that point is a silence.
 - One microphone, two users. The bar's window owns capture for both itself and dictation, which is why it
   has `backgroundThrottling: false` — hidden, it is still recording. Audio goes to whichever is listening.
 - **Neither the bar nor the dictation pill is focusable, and both only ever `showInactive()`.** A window
@@ -161,8 +152,10 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   only the microphone stream is opened and closed per capture (the privacy light follows the stream).
   Making them per press cost 0.86-1.28 s here. A stop while a capture is still opening now closes the
   microphone it was opening, which used to stay on with no bar.
-- vox is warmed when an ask goes to the brain, never when the bar opens: that moment belongs to the
-  microphone and the recognizer, and most captures are dictations that are never spoken.
+- **vox is not part of Bol.** It was, for a week (a `vox --serve` child read replies), and it was taken
+  out again: Bol is used all day and has to be instant, the voice is used rarely, and a Python process
+  loading a model beside the microphone was the wrong neighbour for the one moment that has to be fast.
+  Replies are read by the Windows voices; vox is its own tray app in its own repository.
 - Never `__dirname` for paths at runtime — the bundler replaces it with the source directory. Use `HERE`
   and `ROOT` from `main/here.ts`.
 - Chromium rewrites the command line and mixes its own switches into `argv`, so options carry their value

@@ -293,15 +293,6 @@
 				border-top: 1px solid var(--border);
 			}
 
-			/*
-			 * Rows and notes that belong to one voice engine. Only the chosen engine's are shown. The
-			 * `.row + .row` separators above still read the DOM, not what is visible, which is right
-			 * here: every engine row has a visible row above it either way.
-			 */
-			[data-engine].is-off {
-				display: none;
-			}
-
 			.row .label {
 				display: flex;
 				align-items: flex-start;
@@ -1451,27 +1442,12 @@
 							</div>
 							<div class="row">
 								<div class="label">
-									<svg><use href="#i-wave" /></svg>
-									<div>
-										<b>Engine</b
-										><span>Which voice reads replies out loud</span>
-									</div>
-								</div>
-								<div class="control">
-									<select id="voice-engine">
-										<option value="windows">Windows voices</option>
-										<option value="vox">vox — local model</option>
-									</select>
-								</div>
-							</div>
-							<div class="row" data-engine="windows">
-								<div class="label">
 									<svg><use href="#i-person" /></svg>
 									<div><b>Voice</b><span>The Windows voices installed on this PC</span></div>
 								</div>
 								<div class="control"><select id="voice"></select></div>
 							</div>
-							<div class="row" data-engine="windows">
+							<div class="row">
 								<div class="label">
 									<svg><use href="#i-gauge" /></svg>
 									<div><b>Rate</b></div>
@@ -1481,23 +1457,8 @@
 									<span class="value" id="rate-value">1.05×</span>
 								</div>
 							</div>
-							<div class="row" data-engine="vox">
-								<div class="label">
-									<svg><use href="#i-person" /></svg>
-									<div><b>Voice</b><span>vox has two</span></div>
-								</div>
-								<div class="control">
-									<select id="vox-voice">
-										<option value="F2">F2 — female</option>
-										<option value="M2">M2 — male</option>
-									</select>
-								</div>
-							</div>
 						</div>
-						<div class="note" data-engine="windows">
-							More voices come from Windows Settings → Time &amp; language → Speech.
-						</div>
-						<div class="note" data-engine="vox" id="vox-note"></div>
+						<div class="note">More voices come from Windows Settings → Time &amp; language → Speech.</div>
 					</div>
 
 					<div>

@@ -44,9 +44,6 @@ const BAR_SCENES: { name: string; events: HostEvent[] }[] = [
 			{ type: 'transcript', text: ASKED, isFinal: true },
 			{
 				type: 'result',
-				// The preview speaks with the Windows voices whatever the real setting is: it is here to
-				// show the bar, and starting a vox child for it would be a child nobody asked for.
-				speak: 'windows',
 				text: 'Moved nine invoices into Documents\\Invoices. They come to 4,312 rupees.',
 				isError: false,
 			},
@@ -212,7 +209,6 @@ void app.whenReady().then(async () => {
 		},
 		workspaceDefault: 'C:\\Users\\you\\.bol\\workspace',
 		home: 'C:\\Users\\you',
-		vox: { path: 'C:\\Users\\you\\.local\\bin\\vox.cmd' },
 	} satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, { type: 'brain', state: 'ready' } satisfies SettingsEvent)
 	settings.webContents.send(SETTINGS_CHANNEL, {
@@ -405,16 +401,6 @@ void app.whenReady().then(async () => {
 			await shoot({ window: settings, name: `settings-${pane}-${frame}` })
 		}
 	}
-
-	// The Voice pane with vox chosen: the rows for the two engines are mutually exclusive, so the
-	// default shot above never shows vox's.
-	await settings.webContents.executeJavaScript(
-		'document.querySelector("nav button[data-pane=voice]").click();' +
-			' const e = document.querySelector("#voice-engine"); e.value = "vox";' +
-			' e.dispatchEvent(new Event("change"))',
-	)
-	await wait({ ms: 250 })
-	await shoot({ window: settings, name: 'settings-voice-vox' })
 
 	// The command editor, which only exists once you have asked for one.
 	await settings.webContents.executeJavaScript(
