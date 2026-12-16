@@ -196,6 +196,7 @@ void app.whenReady().then(async () => {
 		claude: { path: 'C:\\Users\\you\\.local\\bin\\claude.exe', plan: 'Claude Max', version: '2.1.327' },
 		refusedHotkeys: [],
 		isLaunchAtLogin: true,
+		voxTray: null,
 		version: '0.1.9',
 		files: {
 			config: 'C:\\Users\\you\\.bol\\windows.json',

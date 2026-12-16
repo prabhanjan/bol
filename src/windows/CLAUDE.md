@@ -9,6 +9,7 @@ main/control-helper.ps1   the only thing that touches the pointer, keyboard and 
 main/router.ts     where a capture goes once it is text: one pure function, one table of transcripts
 main/dictionary.ts what you say, written the way you want it: a list, applied to every transcript
 main/preferred.ts  what words from this app are usually ended with, counted, for a ring on that button
+main/vox-tray.ts   starts vox's own tray app when the setting says to, and nothing more
 main/tidy.ts       the optional Haiku pass over a dictation before it is typed (off by default)
 main/commands.ts   the phrases that run something instead of reaching the model (~/.bol/commands.json),
                    read and written: the Commands pane edits them rather than handing you the file
@@ -156,6 +157,11 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   out again: Bol is used all day and has to be instant, the voice is used rarely, and a Python process
   loading a model beside the microphone was the wrong neighbour for the one moment that has to be fast.
   Replies are read by the Windows voices; vox is its own tray app in its own repository.
+- **"Start Vox with Bol" (General → Startup) only launches it** (`vox-tray.ts`, `isVoxStartEnabled`,
+  `voxTrayPath`). Bol finds `vox-tray.exe` on PATH or in a vox checkout's `.venv`, starts it with
+  `--quiet` and forgets it: no waiting, no pipe, no stopping it when Bol quits. vox's own single-instance
+  lock makes a start while it is already running a silent no-op -- `--quiet` is what keeps that from
+  being a message box at every Bol launch. Switching the setting on starts it at once; off leaves it be.
 - Never `__dirname` for paths at runtime — the bundler replaces it with the source directory. Use `HERE`
   and `ROOT` from `main/here.ts`.
 - Chromium rewrites the command line and mixes its own switches into `argv`, so options carry their value

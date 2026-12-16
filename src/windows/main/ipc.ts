@@ -174,6 +174,8 @@ export type SettingsEvent =
 			/** Shortcuts Windows refused, usually because another app claimed them first. */
 			refusedHotkeys: string[]
 			isLaunchAtLogin: boolean
+			/** vox-tray.exe if this PC has it, for the Start Vox row; null if not found. */
+			voxTray: string | null
 			/** Bol's own version, for the sidebar footer. */
 			version: string
 			/** Where things live, shown in General and opened from there. */

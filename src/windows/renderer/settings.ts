@@ -1052,6 +1052,11 @@ window.bolSettings.onEvent((event) => {
 			$<HTMLInputElement>('screen').checked = event.config.isScreenEnabled
 			$<HTMLInputElement>('chrome').checked = event.config.isChromeEnabled
 			$<HTMLInputElement>('login').checked = event.isLaunchAtLogin
+			$<HTMLInputElement>('vox-start').checked = event.config.isVoxStartEnabled
+			$('vox-tray-where').textContent =
+				event.voxTray == null
+					? 'vox-tray.exe was not found. Set voxTrayPath in the settings file'
+					: 'Vox reads the selection aloud from its own tray icon (Ctrl+Alt+R)'
 			home = event.home
 			$('workspace-path').textContent = shortPath({ path: event.config.workspaceDir ?? event.workspaceDefault })
 			for (const name of ACTION_BUTTONS) {
@@ -1454,6 +1459,9 @@ $<HTMLInputElement>('chrome').addEventListener('change', (e) =>
 )
 $<HTMLInputElement>('login').addEventListener('change', (e) =>
 	send({ input: { type: 'launchAtLogin', isOn: (e.target as HTMLInputElement).checked } }),
+)
+$<HTMLInputElement>('vox-start').addEventListener('change', (e) =>
+	save({ change: { isVoxStartEnabled: (e.target as HTMLInputElement).checked } }),
 )
 $<HTMLInputElement>('dictation').addEventListener('change', (e) =>
 	save({ change: { isDictationEnabled: (e.target as HTMLInputElement).checked } }),

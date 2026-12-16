@@ -25,6 +25,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
 import { HERE, ROOT } from './here'
+import { startVoxTray, findVoxTray } from './vox-tray'
 import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin, keepLoginFresh } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
@@ -449,6 +450,7 @@ function sendSettingsConfig() {
 			claude: { path: claudeExecutable, plan: signedInPlan, version: claudeCodeVersion },
 			refusedHotkeys,
 			isLaunchAtLogin: app.getLoginItemSettings().openAtLogin,
+			voxTray: findVoxTray({ configured: config.voxTrayPath }),
 			version: bolVersion(),
 			files: {
 				config: CONFIG_FILE,
@@ -656,6 +658,8 @@ function applyConfig({ change }: { change: Partial<Config> }) {
 		['effort', 'model', 'isChromeEnabled', 'isScreenEnabled', 'workspaceDir', 'conversationHours'] as const
 	).some((key) => change[key] !== undefined && change[key] !== before[key])
 	if (isBrainSetting) restartBrain()
+	// Switched on now: start it now, rather than at the next launch. Switched off, it is left running.
+	if (change.isVoxStartEnabled === true && !before.isVoxStartEnabled) startVoxTray({ configured: config.voxTrayPath })
 	sendConfig()
 	sendSettingsConfig()
 	void refreshTrayMenu()
@@ -1803,6 +1807,7 @@ if (!app.requestSingleInstanceLock()) {
 		registerHotkeys()
 		warmControl()
 		keepLoginFresh()
+		if (config.isVoxStartEnabled) startVoxTray({ configured: config.voxTrayPath })
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
 		if (process.argv.includes('--threads')) openThreads()

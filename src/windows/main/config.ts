@@ -62,6 +62,13 @@ export const Config = z.object({
 	 * default instead of failing.
 	 */
 	microphone: z.string().nullable().default(null),
+	/**
+	 * Start vox's tray app (its own app: it reads the selection aloud on its own shortcut) when Bol starts.
+	 * Bol only launches it; it is never part of Bol, and it stays running if Bol quits.
+	 */
+	isVoxStartEnabled: z.boolean().default(false),
+	/** Where vox-tray.exe is; null looks on PATH and in a checkout of vox (vox-tray.ts). */
+	voxTrayPath: z.string().nullable().default(null),
 	/** A voice name as the system reports it; null picks the system default. */
 	voice: z.string().nullable().default(null),
 	speechRate: z.number().min(0.5).max(2).default(1.05),
