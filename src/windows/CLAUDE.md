@@ -141,9 +141,25 @@ preview.ts         bun run preview:windows — pictures of every bar state, no m
   `WE1`/GlobalSign, interleaved minute by minute. So the session opens up to three sockets before giving
   up, and only for errors that say a chain could not be verified; a refused login is never retried. The
   real cure is the user's: allow api.anthropic.com in the product's encrypted-connection scanning.
-- Audio is queued until the socket opens (three seconds of it, oldest dropped first). The microphone is
+- Audio is queued until the socket opens (thirty seconds of it, oldest dropped first). The microphone is
   live before the socket is, so this is what makes a second attempt cost a few words instead of the
-  sentence — and it stops the start of every capture being clipped, which it quietly was before.
+  sentence — and it stops the start of every capture being clipped, which it quietly was before. It was
+  three seconds, and the log had connections taking 5-13 s whenever the login was being renewed: every
+  one of those lost its opening words.
+- **The hotkey never waits on a login renewal.** `keepLoginFresh` (claude-auth.ts) renews it in the
+  background 15 minutes before expiry, and a token close to expiry but still good is used at once with
+  the renewal behind it. Before, 24 captures in the log sat 9-13 s on `claude` refreshing the token.
+- **The start tick means "recording now", not "the bar was asked to listen".** It sounds on the first
+  audio the microphone delivers, and `mic: live N ms` in the log says how long that took and on which
+  device. Measured here: about 1 s, nearly all of it a Bluetooth headset switching to its hands-free
+  profile -- a wired or built-in microphone is a few hundred ms. The tick used to play before
+  `getUserMedia` returned, which told you to speak into a microphone that was not open yet.
+- The capture's AudioContext and worklet are made once at page load and suspended between captures;
+  only the microphone stream is opened and closed per capture (the privacy light follows the stream).
+  Making them per press cost 0.86-1.28 s here. A stop while a capture is still opening now closes the
+  microphone it was opening, which used to stay on with no bar.
+- vox is warmed when an ask goes to the brain, never when the bar opens: that moment belongs to the
+  microphone and the recognizer, and most captures are dictations that are never spoken.
 - Never `__dirname` for paths at runtime — the bundler replaces it with the source directory. Use `HERE`
   and `ROOT` from `main/here.ts`.
 - Chromium rewrites the command line and mixes its own switches into `argv`, so options carry their value

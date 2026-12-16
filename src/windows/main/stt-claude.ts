@@ -37,11 +37,13 @@ const WORTH_RETRYING = new Set([
 	'EPIPE',
 ])
 /**
- * Three seconds of 16 kHz mono 16-bit audio. The microphone is live before the socket is, so what is said
- * in between is held rather than dropped — which is what makes a second attempt cost words instead of a
- * sentence. Capped, because a socket that never opens must not grow without end.
+ * Thirty seconds of 16 kHz mono 16-bit audio (under 1 MB). The microphone is live before the socket is,
+ * so what is said in between is held rather than dropped. It was three seconds, and the log showed
+ * connections taking 5 to 13 seconds whenever the login had to be renewed or a handshake retried: every
+ * one of those captures lost its opening words. Capped, because a socket that never opens must not grow
+ * without end.
  */
-const MAX_QUEUED_BYTES = 16_000 * 2 * 3
+const MAX_QUEUED_BYTES = 16_000 * 2 * 30
 
 export function isWorthRetrying({ error }: { error: Error & { code?: string } }): boolean {
 	if (error.code != null && WORTH_RETRYING.has(error.code)) return true

@@ -93,6 +93,8 @@ export type WindowEvent =
 	| { type: 'restart' }
 	/** How tall the bar has drawn itself, so the window can be that and no more. */
 	| { type: 'size'; height: number }
+	/** The microphone is delivering audio, this long after `listen` or `captureOnly` asked for it. */
+	| { type: 'micOpen'; ms: number; steps: string }
 	| { type: 'micError'; message: string }
 	| { type: 'speechDone' }
 

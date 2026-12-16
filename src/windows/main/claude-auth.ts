@@ -103,12 +103,53 @@ async function refreshLogin({ isUserAction }: { isUserAction: boolean }): Promis
 	lastFailedRefreshAt = (await validToken({ marginMs: 0 })) == null ? Date.now() : null
 }
 
+/**
+ * How long before expiry the background check renews the login. Well ahead of REFRESH_MARGIN_MS, so the
+ * renewal is done long before any capture would have to wait for it.
+ */
+const RENEW_AHEAD_MS = 15 * 60_000
+/** How often the background check looks. Cheap: one small file, read at most once per CACHE_MS. */
+const RENEW_CHECK_MS = 2 * 60_000
+/** A token with at least this long left is good enough for a capture to start on right now. */
+const USABLE_MS = 30_000
+
 /** A usable access token, or null when Claude Code has no login Bol can use. */
 export async function accessToken({ isUserAction = false }: { isUserAction?: boolean } = {}): Promise<string | null> {
 	const token = await validToken({ marginMs: REFRESH_MARGIN_MS })
 	if (token != null) return token
+	// The cached read may be older than the file: Claude Code renews it on its own whenever it runs. A
+	// fresh read costs a millisecond; the refresh below costs ten seconds.
+	forgetCachedLogin()
+	const reread = await validToken({ marginMs: REFRESH_MARGIN_MS })
+	if (reread != null) return reread
+	// Close to expiry but still good: start on it now and renew behind it. A capture used to wait here for
+	// `claude` to run -- 9 to 13 seconds, measured -- while the first words of it were being dropped.
+	const stillGood = await validToken({ marginMs: USABLE_MS })
+	if (stillGood != null) {
+		void refreshLogin({ isUserAction })
+		return stillGood
+	}
 	await refreshLogin({ isUserAction })
 	return validToken({ marginMs: 0 })
+}
+
+/**
+ * Renew the login in the background before it gets close to expiry, so the hotkey never finds it
+ * expiring. Every refresh in the log before this was paid by a capture that was waiting for it.
+ */
+export function keepLoginFresh() {
+	const check = async () => {
+		if (claudeExecutable == null) return
+		const found = await credentials()
+		if (found?.accessToken == null && found?.hasRefreshToken !== true) return // signed out: nothing to renew
+		if ((await validToken({ marginMs: RENEW_AHEAD_MS })) != null) return
+		forgetCachedLogin()
+		if ((await validToken({ marginMs: RENEW_AHEAD_MS })) != null) return
+		log({ msg: 'auth: renewing the login ahead of time' })
+		await refreshLogin({ isUserAction: false })
+	}
+	void check()
+	setInterval(() => void check(), RENEW_CHECK_MS).unref()
 }
 
 /** Claude Code's version, asked once. Null when it is not installed or did not answer. */

@@ -25,7 +25,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Brain, type BrainEvent } from './brain-bridge'
 import { HERE, ROOT } from './here'
-import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin } from './claude-auth'
+import { accessToken, account, claudeExecutable, claudeVersion, forgetCachedLogin, keepLoginFresh } from './claude-auth'
 import { gatesFrom, readConfig, writeConfig, type Config } from './config'
 import { forgetAllCaptures, forgetCapture, logCapture, readCaptures } from './captures'
 import { lineFrom, logSpend, readSpend, totals as spendTotals } from './spend'
@@ -933,9 +933,9 @@ async function startListening() {
 	log({ msg: `bar: listening (focused: ${window?.isFocused() === true})` })
 	setState({ next: 'listening' })
 	send({ event: { type: 'listen' } })
-	// A reply is coming in a few seconds and vox takes under one to load, so this is the moment to pay
-	// for it: while someone is still talking and nothing is waiting on it.
-	warmVox()
+	// vox is not warmed here any more. This is the moment the microphone is opening and the recognizer
+	// connecting, and a Python process loading a model beside them is the last thing that moment needs --
+	// most captures are dictations, which are never spoken at all. It is warmed when an ask goes out.
 	// The page draws the bar again from scratch on `listen`, the ring included, so it is asked for again.
 	sendSuggestion()
 
@@ -1088,6 +1088,8 @@ function act({ decision, commands }: { decision: Decision; commands: Command[] }
 		return
 	}
 	if (decision.route !== 'command') {
+		// The one route that is read out loud, and the model takes seconds to answer: vox loads in under one.
+		warmVox()
 		brain?.send({ command: { type: 'say', text: decision.text, seq: ++seq } })
 		return
 	}
@@ -1657,6 +1659,9 @@ ipcMain.on(WINDOW_CHANNEL, (_event, message: WindowEvent) => {
 		case 'restart':
 			void listenAgain()
 			break
+		case 'micOpen':
+			log({ msg: `mic: live ${message.ms} ms after the bar asked for it (${message.steps})` })
+			break
 		case 'micError':
 			log({ msg: `bar: ${message.message}` })
 			send({ event: { type: 'error', message: message.message } })
@@ -1965,6 +1970,7 @@ if (!app.requestSingleInstanceLock()) {
 		startDictation()
 		registerHotkeys()
 		warmControl()
+		keepLoginFresh()
 		// A first instance started with a flag acts on it too.
 		if (process.argv.includes('--settings')) openSettings()
 		if (process.argv.includes('--threads')) openThreads()

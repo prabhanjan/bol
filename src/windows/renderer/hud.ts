@@ -75,7 +75,7 @@ function drawActions({ names }: { names: string[] }) {
 		actions.append(button)
 	}
 }
-let capture: { context: AudioContext; stream: MediaStream } | null = null
+let capture: { stream: MediaStream; source: MediaStreamAudioSourceNode } | null = null
 
 // Two short ticks ─────────────────────────────────────────
 
@@ -117,38 +117,110 @@ function send({ event }: { event: WindowEvent }) {
 
 // Capture ─────────────────────────────────────────────────────────────────────
 
-async function startCapture() {
-	if (capture != null) return
-	try {
-		const stream = await navigator.mediaDevices.getUserMedia({
-			audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-		})
+/**
+ * Open the microphone, and tick once it is actually delivering audio. The tick used to sound the moment
+ * the bar was asked to listen, before `getUserMedia` had returned -- so it told you to speak while nothing
+ * was recording yet, and those first words were never captured by anything. Now the cue and the
+ * microphone are the same moment, and the host logs how long that took.
+ */
+/**
+ * The audio context and the worklet, made once and kept, suspended, between captures. Measured on this
+ * PC, making them took 0.86-1.28 s on every single press -- longer than opening the microphone itself --
+ * and that was a second of every capture that nothing was recording. Only the microphone is opened and
+ * closed per capture now: the privacy light still goes off when the bar does, because it follows the
+ * stream, not the context.
+ */
+type Pipeline = { context: AudioContext; node: AudioWorkletNode }
+let pipeline: Promise<Pipeline> | null = null
+
+function capturePipeline(): Promise<Pipeline> {
+	pipeline ??= (async () => {
 		// Chromium resamples to the context's rate, which is the rate the recognizer is told to expect.
 		const context = new AudioContext({ sampleRate: 16_000 })
 		await context.audioWorklet.addModule('pcm-worklet.js')
 		const node = new AudioWorkletNode(context, 'bol-pcm')
-		node.port.onmessage = ({ data }: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
-			send({ event: { type: 'pcm', pcm: data.pcm } })
-			drawLevel({ level: data.level })
-		}
-		context.createMediaStreamSource(stream).connect(node)
+		node.port.onmessage = ({ data }: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => onAudio(data)
 		// A worklet only runs when it is connected to something; a silent gain keeps it from being heard.
 		const silence = context.createGain()
 		silence.gain.value = 0
 		node.connect(silence).connect(context.destination)
-		capture = { context, stream }
+		if (capture == null) await context.suspend()
+		return { context, node }
+	})().catch((error: unknown) => {
+		pipeline = null // try again on the next capture rather than never
+		throw error
+	})
+	return pipeline
+}
+
+/** Which capture is starting or running. A stop while one is still starting bumps it, so it never opens. */
+let captureId = 0
+/** The capture still opening, if any. A stop makes it stale, so a new start is not refused because of it. */
+let startingId: number | null = null
+let firstAudio: { askedAt: number; steps: string } | null = null
+
+function onAudio(data: { pcm: ArrayBuffer; level: number }) {
+	if (capture == null) return // the tail of a capture that has just been stopped
+	if (firstAudio != null) {
+		const { askedAt, steps } = firstAudio
+		firstAudio = null
+		tick({ isStarting: true })
+		send({ event: { type: 'micOpen', ms: Math.round(performance.now() - askedAt), steps } })
+	}
+	send({ event: { type: 'pcm', pcm: data.pcm } })
+	drawLevel({ level: data.level })
+}
+
+async function startCapture() {
+	if (capture != null || (startingId != null && startingId === captureId)) return
+	const id = ++captureId
+	startingId = id
+	const askedAt = performance.now()
+	try {
+		// The microphone and the pipeline at once: on a press after the first the pipeline is already there.
+		const since = () => Math.round(performance.now() - askedAt)
+		let microphoneMs = 0
+		let pipelineMs = 0
+		const [stream, { context, node }] = await Promise.all([
+			navigator.mediaDevices
+				.getUserMedia({
+					audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+				})
+				.then((opened) => ((microphoneMs = since()), opened)),
+			capturePipeline().then((made) => ((pipelineMs = since()), made)),
+		])
+		if (id !== captureId) {
+			// Stopped while it was starting: before this, that left the microphone open with no bar.
+			stream.getTracks().forEach((track) => track.stop())
+			return
+		}
+		const source = context.createMediaStreamSource(stream)
+		source.connect(node)
+		capture = { stream, source }
+		const device = stream.getAudioTracks()[0]?.label ?? 'unknown'
+		firstAudio = { askedAt, steps: `${device}: microphone ${microphoneMs}, pipeline ${pipelineMs}` }
+		await context.resume()
+		if (firstAudio != null) firstAudio.steps += `, resumed ${since()}`
 	} catch (e) {
 		send({ event: { type: 'micError', message: `Bol could not use the microphone (${(e as Error).message}).` } })
+	} finally {
+		if (startingId === id) startingId = null
 	}
 }
 
 function stopCapture() {
+	captureId++
 	const started = capture
 	capture = null
+	firstAudio = null
 	started?.stream.getTracks().forEach((track) => track.stop())
-	void started?.context.close()
+	started?.source.disconnect()
+	void pipeline?.then(({ context }) => context.suspend()).catch(() => {})
 	drawLevel({ level: 0 })
 }
+
+/** Paid at page load, while nobody is waiting, so even the first press finds it made. */
+void capturePipeline().catch(() => {})
 
 function drawLevel({ level }: { level: number }) {
 	const scaled = Math.min(1, level * 4)
@@ -311,7 +383,8 @@ window.bol.onEvent((event) => {
 		case 'listen':
 			reset()
 			setState({ state: 'listening' })
-			tick({ isStarting: true })
+			// ↻ keeps the microphone running, so startCapture will not tick for it: the bar does it here.
+			if (capture != null) tick({ isStarting: true })
 			void startCapture()
 			break
 		case 'transcript':
@@ -324,8 +397,7 @@ window.bol.onEvent((event) => {
 			break
 		case 'captureOnly':
 			// Dictation: the microphone runs, but the bar stays out of sight. All the more reason for a
-			// tick -- there is nothing on screen to look at at all.
-			tick({ isStarting: true })
+			// tick -- there is nothing on screen to look at at all. startCapture sounds it once audio flows.
 			void startCapture()
 			break
 		case 'stopCapture':
