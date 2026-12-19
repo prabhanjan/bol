@@ -106,6 +106,19 @@ export function keyterms({ extra }: { extra: string[] }): string {
 	return kept.join(',')
 }
 
+/**
+ * Close a socket this session is done with, whatever state it is in. ws aborts a socket that is still
+ * connecting by emitting 'error' on the spot, from inside close() -- and with its listeners already
+ * removed, an 'error' with nobody listening is an uncaught exception, which Electron shows as a crash
+ * dialog. That is what cancelling a capture whose recognizer had not connected yet did. So the listeners
+ * go, and a silent one takes their place.
+ */
+export function discard({ socket }: { socket: WebSocket }) {
+	socket.removeAllListeners()
+	socket.on('error', () => {})
+	socket.terminate()
+}
+
 export type Transcript = { text: string; isFinal: boolean }
 
 type Options = {
@@ -195,8 +208,7 @@ export class ClaudeSpeechToTextSession {
 				log({ msg: `stt: ${error.message} — trying again (${this.attempts} of ${MAX_ATTEMPTS})` })
 				// Dropped before the next one is opened, so this socket's own close is ignored.
 				this.socket = null
-				socket.removeAllListeners()
-				socket.terminate()
+				discard({ socket })
 				this.open({ token })
 				return
 			}
@@ -312,8 +324,7 @@ export class ClaudeSpeechToTextSession {
 		this.flushTimer = null
 		const socket = this.socket
 		this.socket = null
-		socket?.removeAllListeners()
-		socket?.close()
+		if (socket != null) discard({ socket })
 	}
 
 	/** One report per session: a rejected upgrade also fails the socket. */

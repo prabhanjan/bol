@@ -6,7 +6,9 @@
 // socket says nothing about whether the next one will work.
 
 import { describe, expect, test } from 'bun:test'
-import { isWorthRetrying, keyterms, wording } from './stt-claude'
+import { createServer, type Server } from 'node:net'
+import { WebSocket } from 'ws'
+import { discard, isWorthRetrying, keyterms, wording } from './stt-claude'
 
 const failure = ({ code, message = 'something went wrong' }: { code?: string; message?: string }) =>
 	Object.assign(new Error(message), code == null ? {} : { code })
@@ -89,5 +91,29 @@ describe('the words the recognizer is told to expect', () => {
 
 	test('with nothing extra it is still the built-in list', () => {
 		expect(keyterms({ extra: [] }).split(',')).toContain('Anthropic')
+	})
+})
+
+describe('closing a socket that has not connected yet', () => {
+	// A server that accepts the connection and never answers the upgrade: the socket stays connecting,
+	// which is where it is when a capture is cancelled before the recognizer is reached. Bun stands in its
+	// own WebSocket for ws, so the throw itself only happens under Electron's Node -- checked there by
+	// hand: close() on a connecting ws with no listeners throws, discard() does not.
+	const silentServer = () =>
+		new Promise<{ server: Server; port: number }>((resolve) => {
+			const server = createServer(() => {})
+			server.listen(0, '127.0.0.1', () => {
+				const address = server.address()
+				resolve({ server, port: typeof address === 'object' && address != null ? address.port : 0 })
+			})
+		})
+
+	test('discard closes it without a word', async () => {
+		const { server, port } = await silentServer()
+		const socket = new WebSocket(`ws://127.0.0.1:${port}`)
+		socket.on('open', () => {})
+		expect(() => discard({ socket })).not.toThrow()
+		await new Promise((resolve) => setTimeout(resolve, 50))
+		server.close()
 	})
 })
